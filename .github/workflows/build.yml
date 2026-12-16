@@ -55,12 +55,12 @@ jobs:
         run: |
           set -euo pipefail
           version="$(sed -n 's/^project(ARTINOD_Polysynth VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
-          base="ARTINOD-Polysynth-${version}-macOS-DEV"
+          base="ARTINOD-J8-${version}-macOS-DEV"
           art="build/ARTINOD_Polysynth_artefacts/Release"
           mkdir -p "out/$base/Components" "out/$base/VST3" "out/$base/Standalone"
-          ditto "$art/AU/ARTINOD Polysynth.component" "out/$base/Components/ARTINOD Polysynth.component"
-          ditto "$art/VST3/ARTINOD Polysynth.vst3" "out/$base/VST3/ARTINOD Polysynth.vst3"
-          ditto "$art/Standalone/ARTINOD Polysynth.app" "out/$base/Standalone/ARTINOD Polysynth.app"
+          ditto "$art/AU/ARTINOD J8.component" "out/$base/Components/ARTINOD J8.component"
+          ditto "$art/VST3/ARTINOD J8.vst3" "out/$base/VST3/ARTINOD J8.vst3"
+          ditto "$art/Standalone/ARTINOD J8.app" "out/$base/Standalone/ARTINOD J8.app"
           for bundle in "out/$base"/Components/*.component "out/$base"/VST3/*.vst3 "out/$base"/Standalone/*.app; do
             codesign --force --deep --sign - "$bundle"
             codesign --verify --deep --strict "$bundle"
@@ -76,8 +76,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
-          ditto "build/ARTINOD_Polysynth_artefacts/Release/AU/ARTINOD Polysynth.component" \
-            "$HOME/Library/Audio/Plug-Ins/Components/ARTINOD Polysynth.component"
+          ditto "build/ARTINOD_Polysynth_artefacts/Release/AU/ARTINOD J8.component" \
+            "$HOME/Library/Audio/Plug-Ins/Components/ARTINOD J8.component"
           killall -9 AudioComponentRegistrar || true
           auval -v aumu Apl8 Artn
 
@@ -88,7 +88,7 @@ jobs:
           curl -sL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
           unzip -q pluginval.zip
           ./pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --skip-gui-tests \
-            --validate "build/ARTINOD_Polysynth_artefacts/Release/VST3/ARTINOD Polysynth.vst3"
+            --validate "build/ARTINOD_Polysynth_artefacts/Release/VST3/ARTINOD J8.vst3"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -108,7 +108,7 @@ jobs:
           tag="v${version}-dev"
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
-              --title "ARTINOD Polysynth ${version} (development build)" \
+              --title "ARTINOD J8 ${version} (development build)" \
               --notes "Ad hoc signed, not notarized. Unzip and run INSTALL.command."
           fi
           gh release upload "$tag" "$PACKAGE" --clobber

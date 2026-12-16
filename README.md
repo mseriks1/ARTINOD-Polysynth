@@ -1,4 +1,4 @@
-# ARTINOD Polysynth (working name)
+# ARTINOD J8
 
 An 8-voice, two-oscillator analogue polysynth plugin, modelled from circuit analysis of a
 classic early-1980s polysynth. Own name, own panel design; no third-party trademarks or panel art.

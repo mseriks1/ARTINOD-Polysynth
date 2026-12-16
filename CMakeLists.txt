@@ -33,7 +33,7 @@ if(POLY_BUILD_PLUGIN)
 
   juce_add_plugin(ARTINOD_Polysynth
     COMPANY_NAME "ARTINOD"
-    BUNDLE_ID "no.artinod.polysynth"
+    BUNDLE_ID "no.artinod.j8"
     PLUGIN_MANUFACTURER_CODE Artn
     PLUGIN_CODE Apl8
     IS_SYNTH TRUE
@@ -42,7 +42,7 @@ if(POLY_BUILD_PLUGIN)
     IS_MIDI_EFFECT FALSE
     AU_SANDBOX_SAFE TRUE
     FORMATS ${POLY_FORMATS}
-    PRODUCT_NAME "ARTINOD Polysynth"
+    PRODUCT_NAME "ARTINOD J8"
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
   target_sources(ARTINOD_Polysynth PRIVATE

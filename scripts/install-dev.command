@@ -1,11 +1,11 @@
 #!/bin/bash
-# Installs the ad-hoc signed ARTINOD Polysynth development build for the current user only.
+# Installs the ad-hoc signed ARTINOD J8 development build for the current user only.
 # Does not change any system-wide macOS security setting.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-PRODUCT="ARTINOD Polysynth"
-BUNDLE_ID="no.artinod.polysynth"
+PRODUCT="ARTINOD J8"
+BUNDLE_ID="no.artinod.j8"
 EXPECTED_VERSION="__VERSION__"
 ROOT="${ARTINOD_CI_TEST_ROOT:-$HOME}"
 
