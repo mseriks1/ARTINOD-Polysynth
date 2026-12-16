@@ -112,3 +112,7 @@ jobs:
               --notes "Ad hoc signed, not notarized. Unzip and run INSTALL.command."
           fi
           gh release upload "$tag" "$PACKAGE" --clobber
+          # Keep only the current package on the development release.
+          gh release view "$tag" --json assets --jq '.assets[].name' | while read -r name; do
+            [[ "$name" == "$(basename "$PACKAGE")" ]] || gh release delete-asset "$tag" "$name" --yes
+          done
