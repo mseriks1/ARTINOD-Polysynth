@@ -1,0 +1,19 @@
+# Values still to verify
+
+The scanned service manual is 1-bit and partly unreadable. These values are working
+assumptions in the code and should be checked against a clearer scan or measurements.
+
+| Value | Where in code | Current value | Source / status |
+|---|---|---|---|
+| HPF cutoff range | `HighPass6::kMinHz/kMaxHz` | 15 Hz to 2 kHz | Not in manuals. Assumption. |
+| VCF lowest cutoff and slider span | `Voice::kVcfBaseHz`, `cutoff * 10` octaves | 15 Hz, 10 octaves | Assumption. |
+| VCF ENV mod depth at 10 | `Voice::process` | 4 octaves | Service adj. 13 (1 cycle to 16 cycles). |
+| VCF LFO mod depth | `Voice::process` | 1 octave | Service adj. 23 says "50 % modulation". To calibrate. |
+| VCO LFO mod depth at 10 | `Voice::process` | +/- 2 octaves | Service adj. 22. |
+| VCO ENV mod depth at 10 | `Voice::process` | 4 octaves | Service adj. 8 partly unreadable. |
+| Cross-mod depth | `Voice::kCrossModOctaves` | 4 oct per unit | Service adj. 10, partly unreadable. |
+| Attack overshoot target | `Envelope::kAttackOvershoot` | 1.3 x peak | Typical RC envelope; to measure. |
+| LFO rate range | `Lfo::kMinHz/kMaxHz` | 0.05 to 40 Hz | Spec sheet, OCR uncertain. |
+| LFO max delay | `Lfo::kMaxDelaySec` | 4 s | Service adj. 21. |
+| VCF feedback source in 12 dB mode | `OtaLadder` | stage 4 | Assumed; check schematic. |
+| VCA tremolo depth per step | `Voice::process` | 15 % per step | Assumption. |

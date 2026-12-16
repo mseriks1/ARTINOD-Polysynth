@@ -1,0 +1,96 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dsp-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure DSP tests (no JUCE)
+        run: cmake -S . -B build -DPOLY_BUILD_PLUGIN=OFF -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --parallel 4
+      - name: Run unit tests
+        run: ctest --test-dir build --output-on-failure
+      - name: Render demo audio
+        run: ./build/polysynth_render_demo demo.wav
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-audio
+          path: demo.wav
+          retention-days: 14
+
+  macos-plugins:
+    runs-on: macos-15
+    timeout-minutes: 60
+    needs: dsp-tests
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure universal macOS build
+        run: |
+          cmake -S . -B build -G Xcode \
+            -DPOLY_BUILD_TESTS=OFF \
+            '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Compile AU, VST3 and Standalone
+        run: |
+          cmake --build build --config Release --parallel 4 \
+            --target ARTINOD_Polysynth_AU ARTINOD_Polysynth_VST3 ARTINOD_Polysynth_Standalone
+
+      - name: Stage, sign (ad hoc) and package
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^project(ARTINOD_Polysynth VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
+          base="ARTINOD-Polysynth-${version}-macOS-DEV"
+          art="build/ARTINOD_Polysynth_artefacts/Release"
+          mkdir -p "out/$base/Components" "out/$base/VST3" "out/$base/Standalone"
+          ditto "$art/AU/ARTINOD Polysynth.component" "out/$base/Components/ARTINOD Polysynth.component"
+          ditto "$art/VST3/ARTINOD Polysynth.vst3" "out/$base/VST3/ARTINOD Polysynth.vst3"
+          ditto "$art/Standalone/ARTINOD Polysynth.app" "out/$base/Standalone/ARTINOD Polysynth.app"
+          for bundle in "out/$base"/Components/*.component "out/$base"/VST3/*.vst3 "out/$base"/Standalone/*.app; do
+            codesign --force --deep --sign - "$bundle"
+            codesign --verify --deep --strict "$bundle"
+          done
+          sed "s/__VERSION__/${version}/" scripts/install-dev.command > "out/$base/INSTALL.command"
+          chmod 755 "out/$base/INSTALL.command"
+          ditto -c -k --keepParent "out/$base" "out/$base.zip"
+          echo "PACKAGE=out/$base.zip" >> "$GITHUB_ENV"
+          echo "PACKAGE_NAME=$base" >> "$GITHUB_ENV"
+
+      - name: Validate AU with auval
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
+          ditto "build/ARTINOD_Polysynth_artefacts/Release/AU/ARTINOD Polysynth.component" \
+            "$HOME/Library/Audio/Plug-Ins/Components/ARTINOD Polysynth.component"
+          killall -9 AudioComponentRegistrar || true
+          auval -v aumu Apl8 Artn
+
+      - name: Validate VST3 with pluginval
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q pluginval.zip
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --skip-gui-tests \
+            --validate "build/ARTINOD_Polysynth_artefacts/Release/VST3/ARTINOD Polysynth.vst3"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PACKAGE_NAME }}
+          path: ${{ env.PACKAGE }}
+          if-no-files-found: error
+          retention-days: 30
