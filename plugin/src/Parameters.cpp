@@ -42,7 +42,7 @@ void addLayer (Layout& l, const juce::String& p, const juce::String& n)
     pct ("crossMod", "Cross Mod", 0.0f);
 
     l.add (std::make_unique<APF> (pid (p + "vco2Range"), n + "VCO-2 Range", Range (-12.0f, 24.0f, 1.0f), 0.0f, withUnit (" st", 0)));
-    l.add (std::make_unique<APF> (pid (p + "vco2Fine"), n + "VCO-2 Fine", Range (-50.0f, 50.0f), 0.0f, withUnit (" ct", 0)));
+    l.add (std::make_unique<APF> (pid (p + "vco2Fine"), n + "VCO-2 Fine", Range (-50.0f, 50.0f), 6.0f, withUnit (" ct", 0)));
     toggle ("vco2Low", "VCO-2 Low Freq", false);
     toggle ("vco2Sync", "VCO-2 Sync", false);
     choice ("vco2Wave", "VCO-2 Wave", { "Sine", "Saw", "Pulse", "Noise" }, 1);
@@ -53,7 +53,7 @@ void addLayer (Layout& l, const juce::String& p, const juce::String& n)
     pct ("pwAmount", "Pulse Width", 0.0f);
     choice ("pwmSource", "PWM Source", { "LFO", "Manual", "ENV-1" }, 1);
 
-    pct ("sourceMix", "Source Mix", 0.0f);
+    pct ("sourceMix", "Source Mix", 0.5f);
     pct ("hpf", "HPF Cutoff", 0.0f);
     pct ("cutoff", "VCF Cutoff", 0.75f);
     pct ("resonance", "VCF Resonance", 0.0f);
