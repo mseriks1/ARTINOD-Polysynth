@@ -34,11 +34,15 @@ Plugin (macOS):
 The macOS plugins are also built on every push to `main`; download the zip from the
 workflow run's artifacts and run `INSTALL.command`.
 
-## Status (0.1.0)
+## Status (0.2.0)
 
-Done: one layer of 8 voices, Poly-1/Poly-2/Unison/Solo, hold, portamento, pitch bend,
+Done: two layers (upper/lower) with their own patch, Whole/Dual/Split key modes with
+balance and split point, 8 voices (4+4 in Dual/Split), Poly-1/Poly-2/Unison/Solo, hold per
+section, polyphonic portamento (off/upper/all), arpeggiator (Up/Down/Up&Down/Random,
+1-4 octaves, internal clock or host tempo), pitch bend to VCO-1/VCO-2/VCF,
 VCO-1/2 with sync and cross-mod, PWM, source mixer, HPF, 12/24 dB resonant VCF,
-two RC-style envelopes with key follow, LFO with delay, VCA with tremolo.
+two RC-style envelopes with key follow, LFO with delay per layer, VCA with tremolo,
+and an ARTINOD panel with the same section layout (see `docs/panel-0.2.0.png`).
 
-Next: Dual/Split layers, arpeggiator, oversampling, custom panel UI, calibration of the
-values listed in `docs/open-questions.md`.
+Next: patch memory and factory presets, oversampling, calibration of the values listed in
+`docs/open-questions.md`, CPU optimisation.

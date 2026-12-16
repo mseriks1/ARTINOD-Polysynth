@@ -8,20 +8,79 @@ using APF = juce::AudioParameterFloat;
 using APC = juce::AudioParameterChoice;
 using APB = juce::AudioParameterBool;
 using Range = juce::NormalisableRange<float>;
+using Layout = juce::AudioProcessorValueTreeState::ParameterLayout;
 
-std::unique_ptr<APF> pct (const char* id, const char* name, float def)
+juce::ParameterID pid (const juce::String& id) { return { id, 1 }; }
+
+/** Panel-style display: 0.0 .. 10.0, as printed next to the original sliders. */
+juce::AudioParameterFloatAttributes panelScale()
 {
-    return std::make_unique<APF> (juce::ParameterID { id, 1 }, name, Range (0.0f, 1.0f), def);
+    return juce::AudioParameterFloatAttributes().withStringFromValueFunction (
+        [] (float v, int) { return juce::String (v * 10.0f, 1); });
 }
 
-std::unique_ptr<APC> choice (const char* id, const char* name, juce::StringArray items, int def)
+juce::AudioParameterFloatAttributes withUnit (const char* unit, int decimals)
 {
-    return std::make_unique<APC> (juce::ParameterID { id, 1 }, name, items, def);
+    return juce::AudioParameterFloatAttributes().withStringFromValueFunction (
+        [unit, decimals] (float v, int) { return juce::String (v, decimals) + unit; });
 }
 
-std::unique_ptr<APB> toggle (const char* id, const char* name, bool def)
+void addLayer (Layout& l, const juce::String& p, const juce::String& n)
 {
-    return std::make_unique<APB> (juce::ParameterID { id, 1 }, name, def);
+    auto pct = [&] (const char* id, const char* name, float def) {
+        l.add (std::make_unique<APF> (pid (p + id), n + name, Range (0.0f, 1.0f), def, panelScale()));
+    };
+    auto choice = [&] (const char* id, const char* name, juce::StringArray items, int def) {
+        l.add (std::make_unique<APC> (pid (p + id), n + name, items, def));
+    };
+    auto toggle = [&] (const char* id, const char* name, bool def) {
+        l.add (std::make_unique<APB> (pid (p + id), n + name, def));
+    };
+
+    choice ("vco1Range", "VCO-1 Range", { "16'", "8'", "4'", "2'" }, 1);
+    choice ("vco1Wave", "VCO-1 Wave", { "Triangle", "Saw", "Pulse", "Square" }, 1);
+    pct ("crossMod", "Cross Mod", 0.0f);
+
+    l.add (std::make_unique<APF> (pid (p + "vco2Range"), n + "VCO-2 Range", Range (-12.0f, 24.0f, 1.0f), 0.0f, withUnit (" st", 0)));
+    l.add (std::make_unique<APF> (pid (p + "vco2Fine"), n + "VCO-2 Fine", Range (-50.0f, 50.0f), 0.0f, withUnit (" ct", 0)));
+    toggle ("vco2Low", "VCO-2 Low Freq", false);
+    toggle ("vco2Sync", "VCO-2 Sync", false);
+    choice ("vco2Wave", "VCO-2 Wave", { "Sine", "Saw", "Pulse", "Noise" }, 1);
+
+    pct ("vcoLfoMod", "VCO LFO Mod", 0.0f);
+    pct ("vcoEnvMod", "VCO ENV Mod", 0.0f);
+    choice ("vcoModDest", "VCO Mod Dest", { "VCO-1", "Both", "VCO-2" }, 1);
+    pct ("pwAmount", "Pulse Width", 0.0f);
+    choice ("pwmSource", "PWM Source", { "LFO", "Manual", "ENV-1" }, 1);
+
+    pct ("sourceMix", "Source Mix", 0.0f);
+    pct ("hpf", "HPF Cutoff", 0.0f);
+    pct ("cutoff", "VCF Cutoff", 0.75f);
+    pct ("resonance", "VCF Resonance", 0.0f);
+    choice ("slope", "VCF Slope", { "-12 dB", "-24 dB" }, 1);
+    pct ("vcfEnvMod", "VCF ENV Mod", 0.3f);
+    choice ("vcfEnvSel", "VCF ENV Select", { "ENV-1", "ENV-2" }, 0);
+    pct ("vcfLfoMod", "VCF LFO Mod", 0.0f);
+    l.add (std::make_unique<APF> (pid (p + "vcfKeyFollow"), n + "VCF Key Follow", Range (0.0f, 1.2f), 0.0f, withUnit (" x", 2)));
+
+    pct ("vcaLevel", "VCA Level", 0.8f);
+    choice ("vcaLfoMod", "VCA LFO Mod", { "0", "1", "2", "3" }, 0);
+
+    pct ("env1A", "ENV-1 Attack", 0.0f);
+    pct ("env1D", "ENV-1 Decay", 0.45f);
+    pct ("env1S", "ENV-1 Sustain", 0.3f);
+    pct ("env1R", "ENV-1 Release", 0.4f);
+    toggle ("env1Kf", "ENV-1 Key Follow", false);
+    toggle ("env1Inv", "ENV-1 Invert", false);
+    pct ("env2A", "ENV-2 Attack", 0.0f);
+    pct ("env2D", "ENV-2 Decay", 0.45f);
+    pct ("env2S", "ENV-2 Sustain", 0.8f);
+    pct ("env2R", "ENV-2 Release", 0.4f);
+    toggle ("env2Kf", "ENV-2 Key Follow", false);
+
+    choice ("lfoWave", "LFO Wave", { "Sine", "Ramp Down", "Square", "Random" }, 0);
+    pct ("lfoRate", "LFO Rate", 0.5f);
+    pct ("lfoDelay", "LFO Delay", 0.0f);
 }
 
 Vco::Wave vco1WaveFromIndex (int i)
@@ -35,140 +94,106 @@ Vco::Wave vco2WaveFromIndex (int i)
     static constexpr Vco::Wave w[] { Vco::Wave::Sine, Vco::Wave::Saw, Vco::Wave::Pulse, Vco::Wave::Noise };
     return w[std::clamp (i, 0, 3)];
 }
-} // namespace
 
-juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
+std::atomic<float>* get (juce::AudioProcessorValueTreeState& s, const juce::String& id)
 {
-    juce::AudioProcessorValueTreeState::ParameterLayout l;
-
-    // VCO-1
-    l.add (choice ("vco1Range", "VCO-1 Range", { "16'", "8'", "4'", "2'" }, 1));
-    l.add (choice ("vco1Wave", "VCO-1 Wave", { "Triangle", "Saw", "Pulse", "Square" }, 1));
-    l.add (pct ("crossMod", "Cross Mod", 0.0f));
-
-    // VCO-2: range in semitone steps (-12..+24 around 8'), like the stepped range knob.
-    l.add (std::make_unique<APF> (juce::ParameterID { "vco2Range", 1 }, "VCO-2 Range", Range (-12.0f, 24.0f, 1.0f), 0.0f));
-    l.add (std::make_unique<APF> (juce::ParameterID { "vco2Fine", 1 }, "VCO-2 Fine", Range (-50.0f, 50.0f), 0.0f));
-    l.add (toggle ("vco2Low", "VCO-2 Low Freq", false));
-    l.add (toggle ("vco2Sync", "VCO-2 Sync", false));
-    l.add (choice ("vco2Wave", "VCO-2 Wave", { "Sine", "Saw", "Pulse", "Noise" }, 1));
-
-    // VCO modulator
-    l.add (pct ("vcoLfoMod", "VCO LFO Mod", 0.0f));
-    l.add (pct ("vcoEnvMod", "VCO ENV Mod", 0.0f));
-    l.add (choice ("vcoModDest", "VCO Mod Dest", { "VCO-1", "Both", "VCO-2" }, 1));
-    l.add (pct ("pwAmount", "Pulse Width", 0.0f));
-    l.add (choice ("pwmSource", "PWM Source", { "LFO", "Manual", "ENV-1" }, 1));
-
-    // Mixer, HPF, VCF
-    l.add (pct ("sourceMix", "Source Mix", 0.0f));
-    l.add (pct ("hpf", "HPF Cutoff", 0.0f));
-    l.add (pct ("cutoff", "VCF Cutoff", 0.75f));
-    l.add (pct ("resonance", "VCF Resonance", 0.0f));
-    l.add (choice ("slope", "VCF Slope", { "-12 dB", "-24 dB" }, 1));
-    l.add (pct ("vcfEnvMod", "VCF ENV Mod", 0.3f));
-    l.add (choice ("vcfEnvSel", "VCF ENV Select", { "ENV-1", "ENV-2" }, 0));
-    l.add (pct ("vcfLfoMod", "VCF LFO Mod", 0.0f));
-    l.add (std::make_unique<APF> (juce::ParameterID { "vcfKeyFollow", 1 }, "VCF Key Follow", Range (0.0f, 1.2f), 0.0f));
-
-    // VCA
-    l.add (pct ("vcaLevel", "VCA Level", 0.8f));
-    l.add (choice ("vcaLfoMod", "VCA LFO Mod", { "0", "1", "2", "3" }, 0));
-
-    // Envelopes: sliders 0..1, mapped to 1 ms .. 5 s
-    l.add (pct ("env1A", "ENV-1 Attack", 0.0f));
-    l.add (pct ("env1D", "ENV-1 Decay", 0.45f));
-    l.add (pct ("env1S", "ENV-1 Sustain", 0.3f));
-    l.add (pct ("env1R", "ENV-1 Release", 0.4f));
-    l.add (toggle ("env1Kf", "ENV-1 Key Follow", false));
-    l.add (toggle ("env1Inv", "ENV-1 Invert", false));
-    l.add (pct ("env2A", "ENV-2 Attack", 0.0f));
-    l.add (pct ("env2D", "ENV-2 Decay", 0.45f));
-    l.add (pct ("env2S", "ENV-2 Sustain", 0.8f));
-    l.add (pct ("env2R", "ENV-2 Release", 0.4f));
-    l.add (toggle ("env2Kf", "ENV-2 Key Follow", false));
-
-    // LFO
-    l.add (choice ("lfoWave", "LFO Wave", { "Sine", "Ramp Down", "Square", "Random" }, 0));
-    l.add (pct ("lfoRate", "LFO Rate", 0.5f));
-    l.add (pct ("lfoDelay", "LFO Delay", 0.0f));
-
-    // Performance
-    l.add (choice ("assignMode", "Assign Mode", { "Poly 1", "Poly 2", "Unison", "Solo" }, 0));
-    l.add (pct ("portamento", "Portamento", 0.0f));
-    l.add (toggle ("hold", "Hold", false));
-    l.add (toggle ("bendVco1", "Bend VCO-1", true));
-    l.add (toggle ("bendVco2", "Bend VCO-2", true));
-    l.add (std::make_unique<APF> (juce::ParameterID { "bendVcoRange", 1 }, "Bend VCO Range", Range (0.0f, 12.0f, 1.0f), 2.0f));
-    l.add (pct ("bendVcf", "Bend VCF", 0.0f));
-    l.add (pct ("drift", "Analog Drift", 0.5f));
-    l.add (pct ("masterVolume", "Volume", 0.7f));
-    return l;
-}
-
-ParamPointers::ParamPointers (juce::AudioProcessorValueTreeState& s) : apvts (s)
-{
-    vco1Range = get ("vco1Range");
-    vco1Wave = get ("vco1Wave");
-    crossMod = get ("crossMod");
-    vco2Range = get ("vco2Range");
-    vco2Fine = get ("vco2Fine");
-    vco2Low = get ("vco2Low");
-    vco2Sync = get ("vco2Sync");
-    vco2Wave = get ("vco2Wave");
-    vcoLfoMod = get ("vcoLfoMod");
-    vcoEnvMod = get ("vcoEnvMod");
-    vcoModDest = get ("vcoModDest");
-    pwAmount = get ("pwAmount");
-    pwmSource = get ("pwmSource");
-    sourceMix = get ("sourceMix");
-    hpf = get ("hpf");
-    cutoff = get ("cutoff");
-    resonance = get ("resonance");
-    slope = get ("slope");
-    vcfEnvMod = get ("vcfEnvMod");
-    vcfEnvSel = get ("vcfEnvSel");
-    vcfLfoMod = get ("vcfLfoMod");
-    vcfKeyFollow = get ("vcfKeyFollow");
-    vcaLevel = get ("vcaLevel");
-    vcaLfoMod = get ("vcaLfoMod");
-    env1A = get ("env1A");
-    env1D = get ("env1D");
-    env1S = get ("env1S");
-    env1R = get ("env1R");
-    env1Kf = get ("env1Kf");
-    env1Inv = get ("env1Inv");
-    env2A = get ("env2A");
-    env2D = get ("env2D");
-    env2S = get ("env2S");
-    env2R = get ("env2R");
-    env2Kf = get ("env2Kf");
-    lfoWave = get ("lfoWave");
-    lfoRate = get ("lfoRate");
-    lfoDelay = get ("lfoDelay");
-    assignMode = get ("assignMode");
-    portamento = get ("portamento");
-    hold = get ("hold");
-    bendVco1 = get ("bendVco1");
-    bendVco2 = get ("bendVco2");
-    bendVcoRange = get ("bendVcoRange");
-    bendVcf = get ("bendVcf");
-    drift = get ("drift");
-    masterVolume = get ("masterVolume");
-}
-
-std::atomic<float>* ParamPointers::get (const char* id) const
-{
-    auto* p = apvts.getRawParameterValue (id);
+    auto* p = s.getRawParameterValue (id);
     jassert (p != nullptr);
     return p;
 }
 
-void ParamPointers::fill (VoiceParams& p) const noexcept
-{
-    auto idx = [] (const std::atomic<float>* a) { return (int) std::lround (a->load()); };
-    auto on = [] (const std::atomic<float>* a) { return a->load() > 0.5f; };
+int idx (const std::atomic<float>* a) { return (int) std::lround (a->load()); }
+bool on (const std::atomic<float>* a) { return a->load() > 0.5f; }
+} // namespace
 
+const juce::StringArray& layerParamSuffixes()
+{
+    static const juce::StringArray s { "vco1Range", "vco1Wave", "crossMod", "vco2Range", "vco2Fine", "vco2Low",
+                                       "vco2Sync", "vco2Wave", "vcoLfoMod", "vcoEnvMod", "vcoModDest", "pwAmount",
+                                       "pwmSource", "sourceMix", "hpf", "cutoff", "resonance", "slope",
+                                       "vcfEnvMod", "vcfEnvSel", "vcfLfoMod", "vcfKeyFollow", "vcaLevel",
+                                       "vcaLfoMod", "env1A", "env1D", "env1S", "env1R", "env1Kf", "env1Inv",
+                                       "env2A", "env2D", "env2S", "env2R", "env2Kf", "lfoWave", "lfoRate",
+                                       "lfoDelay" };
+    return s;
+}
+
+Layout createLayout()
+{
+    Layout l;
+    addLayer (l, kUpperPrefix, "Upper ");
+    addLayer (l, kLowerPrefix, "Lower ");
+
+    l.add (std::make_unique<APC> (pid ("keyMode"), "Key Mode", juce::StringArray { "Whole", "Dual", "Split" }, 0));
+    l.add (std::make_unique<APF> (pid ("splitPoint"), "Split Point", Range (36.0f, 96.0f, 1.0f), 60.0f,
+                                  juce::AudioParameterFloatAttributes().withStringFromValueFunction (
+                                      [] (float v, int) { return juce::MidiMessage::getMidiNoteName ((int) v, true, true, 4); })));
+    l.add (std::make_unique<APF> (pid ("balance"), "Balance", Range (-1.0f, 1.0f), 0.0f, withUnit ("", 2)));
+    l.add (std::make_unique<APC> (pid ("assignMode"), "Assign Mode", juce::StringArray { "Poly 1", "Poly 2", "Unison", "Solo" }, 0));
+    l.add (std::make_unique<APB> (pid ("holdUpper"), "Hold Upper", false));
+    l.add (std::make_unique<APB> (pid ("holdLower"), "Hold Lower", false));
+    l.add (std::make_unique<APC> (pid ("portaMode"), "Portamento Mode", juce::StringArray { "Off", "Upper", "All" }, 0));
+    l.add (std::make_unique<APF> (pid ("portamento"), "Portamento", Range (0.0f, 1.0f), 0.3f, panelScale()));
+
+    l.add (std::make_unique<APB> (pid ("arpOn"), "Arpeggio", false));
+    l.add (std::make_unique<APC> (pid ("arpMode"), "Arp Mode", juce::StringArray { "Up", "Down", "Up & Down", "Random" }, 0));
+    l.add (std::make_unique<APC> (pid ("arpRange"), "Arp Range", juce::StringArray { "1", "2", "3", "4" }, 0));
+    l.add (std::make_unique<APF> (pid ("arpRate"), "Arp Rate", Range (0.0f, 1.0f), 0.5f, panelScale()));
+    l.add (std::make_unique<APC> (pid ("arpSync"), "Arp Clock", juce::StringArray { "Internal", "1/4", "1/8", "1/8T", "1/16" }, 0));
+
+    l.add (std::make_unique<APB> (pid ("bendVco1"), "Bend VCO-1", true));
+    l.add (std::make_unique<APB> (pid ("bendVco2"), "Bend VCO-2", true));
+    l.add (std::make_unique<APF> (pid ("bendVcoRange"), "Bend VCO Range", Range (0.0f, 12.0f, 1.0f), 2.0f, withUnit (" st", 0)));
+    l.add (std::make_unique<APF> (pid ("bendVcf"), "Bend VCF", Range (0.0f, 1.0f), 0.0f, panelScale()));
+    l.add (std::make_unique<APF> (pid ("drift"), "Analog Drift", Range (0.0f, 1.0f), 0.5f, panelScale()));
+    l.add (std::make_unique<APF> (pid ("masterVolume"), "Volume", Range (0.0f, 1.0f), 0.7f, panelScale()));
+    return l;
+}
+
+LayerParams::LayerParams (juce::AudioProcessorValueTreeState& s, const juce::String& p)
+{
+    vco1Range = get (s, p + "vco1Range");
+    vco1Wave = get (s, p + "vco1Wave");
+    crossMod = get (s, p + "crossMod");
+    vco2Range = get (s, p + "vco2Range");
+    vco2Fine = get (s, p + "vco2Fine");
+    vco2Low = get (s, p + "vco2Low");
+    vco2Sync = get (s, p + "vco2Sync");
+    vco2Wave = get (s, p + "vco2Wave");
+    vcoLfoMod = get (s, p + "vcoLfoMod");
+    vcoEnvMod = get (s, p + "vcoEnvMod");
+    vcoModDest = get (s, p + "vcoModDest");
+    pwAmount = get (s, p + "pwAmount");
+    pwmSource = get (s, p + "pwmSource");
+    sourceMix = get (s, p + "sourceMix");
+    hpf = get (s, p + "hpf");
+    cutoff = get (s, p + "cutoff");
+    resonance = get (s, p + "resonance");
+    slope = get (s, p + "slope");
+    vcfEnvMod = get (s, p + "vcfEnvMod");
+    vcfEnvSel = get (s, p + "vcfEnvSel");
+    vcfLfoMod = get (s, p + "vcfLfoMod");
+    vcfKeyFollow = get (s, p + "vcfKeyFollow");
+    vcaLevel = get (s, p + "vcaLevel");
+    vcaLfoMod = get (s, p + "vcaLfoMod");
+    env1A = get (s, p + "env1A");
+    env1D = get (s, p + "env1D");
+    env1S = get (s, p + "env1S");
+    env1R = get (s, p + "env1R");
+    env1Kf = get (s, p + "env1Kf");
+    env1Inv = get (s, p + "env1Inv");
+    env2A = get (s, p + "env2A");
+    env2D = get (s, p + "env2D");
+    env2S = get (s, p + "env2S");
+    env2R = get (s, p + "env2R");
+    env2Kf = get (s, p + "env2Kf");
+    lfoWave = get (s, p + "lfoWave");
+    lfoRate = get (s, p + "lfoRate");
+    lfoDelay = get (s, p + "lfoDelay");
+}
+
+void LayerParams::fill (VoiceParams& p) const noexcept
+{
     p.vco1Range = idx (vco1Range);
     p.vco1Wave = vco1WaveFromIndex (idx (vco1Wave));
     p.crossMod = crossMod->load();
@@ -205,5 +230,35 @@ void ParamPointers::fill (VoiceParams& p) const noexcept
     p.env2.sustain = env2S->load();
     p.env2.releaseSec = Envelope::sliderToSeconds (env2R->load());
     p.env2.keyFollow = on (env2Kf) ? 1.0f : 0.0f;
+}
+
+void LayerParams::applyLfo (Lfo& lfo) const noexcept
+{
+    lfo.setWave (static_cast<Lfo::Wave> (idx (lfoWave)));
+    lfo.setRate (expMap (lfoRate->load(), Lfo::kMinHz, Lfo::kMaxHz));
+    lfo.setDelay (lfoDelay->load() * Lfo::kMaxDelaySec);
+}
+
+GlobalParams::GlobalParams (juce::AudioProcessorValueTreeState& s)
+{
+    keyMode = get (s, "keyMode");
+    splitPoint = get (s, "splitPoint");
+    balance = get (s, "balance");
+    assignMode = get (s, "assignMode");
+    holdUpper = get (s, "holdUpper");
+    holdLower = get (s, "holdLower");
+    portaMode = get (s, "portaMode");
+    portamento = get (s, "portamento");
+    arpOn = get (s, "arpOn");
+    arpMode = get (s, "arpMode");
+    arpRange = get (s, "arpRange");
+    arpRate = get (s, "arpRate");
+    arpSync = get (s, "arpSync");
+    bendVco1 = get (s, "bendVco1");
+    bendVco2 = get (s, "bendVco2");
+    bendVcoRange = get (s, "bendVcoRange");
+    bendVcf = get (s, "bendVcf");
+    drift = get (s, "drift");
+    masterVolume = get (s, "masterVolume");
 }
 } // namespace artinod::params

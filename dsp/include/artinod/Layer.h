@@ -49,15 +49,50 @@ public:
     {
         for (auto& v : voices)
             v.reset();
-        for (auto& o : voiceOrder)
-            o = 0;
+        voiceKey.fill (-1);
+        voiceOrder.fill (0);
         orderCounter = 0;
         heldKeys.clear();
         sustainedKeys.clear();
         lfo.reset();
     }
 
-    void setNumVoices (int n) noexcept { numVoices = std::clamp (n, 1, kMaxVoices); }
+    void setNumVoices (int n) noexcept
+    {
+        n = std::clamp (n, 1, kMaxVoices);
+        if (n == numVoices)
+            return;
+        for (int i = n; i < kMaxVoices; ++i)
+        {
+            voices[(size_t) i].kill();
+            voiceKey[(size_t) i] = -1;
+        }
+        numVoices = n;
+        if (mode == AssignMode::Unison || mode == AssignMode::Solo)
+            reassignShared();
+    }
+    int getNumVoices() const noexcept { return numVoices; }
+
+    /** Releases every voice and forgets held keys (key mode changes, all-notes-off). */
+    void allNotesOff() noexcept
+    {
+        heldKeys.clear();
+        sustainedKeys.clear();
+        for (int i = 0; i < kMaxVoices; ++i)
+        {
+            if (voiceKey[(size_t) i] >= 0)
+                voices[(size_t) i].noteOff();
+            voiceKey[(size_t) i] = -1;
+        }
+    }
+
+    bool isSilent() const noexcept
+    {
+        for (int i = 0; i < numVoices; ++i)
+            if (voices[(size_t) i].isActive())
+                return false;
+        return true;
+    }
     void setAssignMode (AssignMode m) noexcept
     {
         if (m != mode)
@@ -100,6 +135,7 @@ public:
     }
 
     Lfo& getLfo() noexcept { return lfo; }
+    float getLastLfo() const noexcept { return lastLfo; }
 
     void noteOn (int key) noexcept
     {
@@ -140,6 +176,7 @@ public:
     float process (const VoiceParams& p, LayerMod m) noexcept
     {
         m.lfo = lfo.process();
+        lastLfo = m.lfo;
         float sum = 0.0f;
         for (int i = 0; i < numVoices; ++i)
             sum += voices[(size_t) i].process (p, m);
@@ -271,6 +308,7 @@ private:
     AssignMode mode = AssignMode::Poly1;
     bool hold = false;
     float detuneAmount = 1.0f;
+    float lastLfo = 0.0f;
     std::array<Voice, kMaxVoices> voices;
     std::array<int, kMaxVoices> voiceKey { -1, -1, -1, -1, -1, -1, -1, -1 };
     std::array<uint64_t, kMaxVoices> voiceOrder {};

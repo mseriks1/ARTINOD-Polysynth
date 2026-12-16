@@ -1,10 +1,18 @@
 #include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+using namespace artinod;
 
 PolysynthProcessor::PolysynthProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, "PARAMS", artinod::params::createLayout()),
-      ptrs (apvts)
+      apvts (*this, nullptr, "PARAMS", params::createLayout()),
+      upperPtrs (apvts, params::kUpperPrefix),
+      lowerPtrs (apvts, params::kLowerPrefix),
+      globalPtrs (apvts)
 {
+    panelLayer = apvts.state.getPropertyAsValue ("panelLayer", nullptr, true);
+    if (panelLayer.getValue().isVoid())
+        panelLayer = 0;
 }
 
 bool PolysynthProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -15,42 +23,83 @@ bool PolysynthProcessor::isBusesLayoutSupported (const BusesLayout& layouts) con
 
 void PolysynthProcessor::prepareToPlay (double sampleRate, int)
 {
-    layer.prepare ((float) sampleRate);
+    synth.prepare ((float) sampleRate);
     volume.reset (sampleRate, 0.02);
-    volume.setCurrentAndTargetValue (ptrs.masterVolume->load());
-    updateBlockParameters();
+    volume.setCurrentAndTargetValue (globalPtrs.masterVolume->load());
+    updateParameters();
 }
 
-void PolysynthProcessor::updateBlockParameters()
+void PolysynthProcessor::updateParameters()
 {
-    ptrs.fill (voiceParams);
+    const auto& g = globalPtrs;
+    auto idx = [] (const std::atomic<float>* a) { return (int) std::lround (a->load()); };
 
-    layer.setAssignMode (static_cast<artinod::Layer::AssignMode> ((int) std::lround (ptrs.assignMode->load())));
-    layer.setHold (ptrs.hold->load() > 0.5f || sustainPedal);
-    layer.setDetuneAmount (ptrs.drift->load() * 2.0f);
+    upperPtrs.fill (upperParams);
+    lowerPtrs.fill (lowerParams);
+    upperPtrs.applyLfo (synth.getUpper().getLfo());
+    lowerPtrs.applyLfo (synth.getLower().getLfo());
 
-    const float porta = ptrs.portamento->load();
-    layer.setGlideTime (porta <= 0.0f ? 0.0f : artinod::expMap (porta, 0.005f, 3.0f));
+    const auto keyMode = static_cast<Synth::KeyMode> (idx (g.keyMode));
+    synth.setKeyMode (keyMode);
+    synth.setSplitPoint (idx (g.splitPoint));
+    synth.setBalance (g.balance->load());
 
-    auto& lfo = layer.getLfo();
-    lfo.setWave (static_cast<artinod::Lfo::Wave> ((int) std::lround (ptrs.lfoWave->load())));
-    lfo.setRate (artinod::expMap (ptrs.lfoRate->load(), artinod::Lfo::kMinHz, artinod::Lfo::kMaxHz));
-    lfo.setDelay (ptrs.lfoDelay->load() * artinod::Lfo::kMaxDelaySec);
+    const auto assign = static_cast<Layer::AssignMode> (idx (g.assignMode));
+    synth.getUpper().setAssignMode (assign);
+    synth.getLower().setAssignMode (assign);
 
-    layerMod.bendVco1 = ptrs.bendVco1->load() > 0.5f;
-    layerMod.bendVco2 = ptrs.bendVco2->load() > 0.5f;
-    layerMod.pitchBendSemis = pitchWheel * ptrs.bendVcoRange->load();
-    layerMod.bendVcfOctaves = pitchWheel * ptrs.bendVcf->load() * 4.0f;
+    // Hold: in Whole and Dual either switch holds everything; in Split each holds its section.
+    // The sustain pedal holds the lower section in Split, everything otherwise (manual p. 13).
+    const bool hu = g.holdUpper->load() > 0.5f, hl = g.holdLower->load() > 0.5f;
+    if (keyMode == Synth::KeyMode::Split)
+    {
+        synth.getUpper().setHold (hu);
+        synth.getLower().setHold (hl || sustainPedal);
+    }
+    else
+    {
+        const bool h = hu || hl || sustainPedal;
+        synth.getUpper().setHold (h);
+        synth.getLower().setHold (h);
+    }
 
-    volume.setTargetValue (ptrs.masterVolume->load());
+    const float drift = g.drift->load() * 2.0f;
+    synth.getUpper().setDetuneAmount (drift);
+    synth.getLower().setDetuneAmount (drift);
+
+    const int portaMode = idx (g.portaMode);
+    const float glide = expMap (g.portamento->load(), 0.005f, 3.0f);
+    synth.getUpper().setGlideTime (portaMode >= 1 ? glide : 0.0f);
+    synth.getLower().setGlideTime (portaMode == 2 ? glide : 0.0f);
+
+    synth.setArpEnabled (g.arpOn->load() > 0.5f);
+    auto& arp = synth.getArp();
+    arp.setMode (static_cast<Arpeggiator::Mode> (idx (g.arpMode)));
+    arp.setRange (idx (g.arpRange) + 1);
+    static constexpr float stepsPerBeat[] { 0.0f, 1.0f, 2.0f, 3.0f, 4.0f };
+    const int sync = std::clamp (idx (g.arpSync), 0, 4);
+    if (sync == 0)
+        arp.setRateHz (expMap (g.arpRate->load(), Arpeggiator::kMinHz, Arpeggiator::kMaxHz));
+    else
+        arp.setRateHz ((float) (hostBpm / 60.0) * stepsPerBeat[sync]);
+
+    for (auto* m : { &upperMod, &lowerMod })
+    {
+        m->bendVco1 = g.bendVco1->load() > 0.5f;
+        m->bendVco2 = g.bendVco2->load() > 0.5f;
+        m->pitchBendSemis = pitchWheel * g.bendVcoRange->load();
+        m->bendVcfOctaves = pitchWheel * g.bendVcf->load() * 4.0f;
+    }
+
+    volume.setTargetValue (g.masterVolume->load());
 }
 
 void PolysynthProcessor::handleMidi (const juce::MidiMessage& m)
 {
     if (m.isNoteOn())
-        layer.noteOn (m.getNoteNumber());
+        synth.noteOn (m.getNoteNumber());
     else if (m.isNoteOff())
-        layer.noteOff (m.getNoteNumber());
+        synth.noteOff (m.getNoteNumber());
     else if (m.isPitchWheel())
         pitchWheel = (float) (m.getPitchWheelValue() - 8192) / 8192.0f;
     else if (m.isSustainPedalOn())
@@ -58,38 +107,62 @@ void PolysynthProcessor::handleMidi (const juce::MidiMessage& m)
     else if (m.isSustainPedalOff())
         sustainPedal = false;
     else if (m.isAllNotesOff() || m.isAllSoundOff())
-        layer.reset();
+        synth.allNotesOff();
 }
 
 void PolysynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
-    updateBlockParameters();
+
+    if (auto* ph = getPlayHead())
+    {
+        if (auto pos = ph->getPosition())
+        {
+            if (auto bpm = pos->getBpm())
+                hostBpm = *bpm;
+            const bool playing = pos->getIsPlaying();
+            // Align the arpeggio clock to the beat grid when the transport starts.
+            if (playing && ! wasPlaying && globalPtrs.arpSync->load() > 0.5f)
+            {
+                static constexpr double stepsPerBeat[] { 0.0, 1.0, 2.0, 3.0, 4.0 };
+                const int sync = std::clamp ((int) std::lround (globalPtrs.arpSync->load()), 0, 4);
+                const double ppq = pos->getPpqPosition().orFallback (0.0) * stepsPerBeat[sync];
+                synth.getArp().resync ((float) (ppq - std::floor (ppq)));
+            }
+            wasPlaying = playing;
+        }
+    }
+
+    updateParameters();
 
     const int numSamples = buffer.getNumSamples();
     auto* left = buffer.getWritePointer (0);
     int pos = 0;
 
+    auto render = [&] (int until) {
+        for (; pos < until; ++pos)
+            left[pos] = synth.process (upperParams, lowerParams, upperMod, lowerMod) * volume.getNextValue();
+    };
+
     for (const auto meta : midi)
     {
-        const int at = std::clamp (meta.samplePosition, 0, numSamples);
-        for (; pos < at; ++pos)
-            left[pos] = layer.process (voiceParams, layerMod) * volume.getNextValue();
+        render (std::clamp (meta.samplePosition, 0, numSamples));
         handleMidi (meta.getMessage());
         // Pitch bend and pedal changes take effect from this point in the block.
-        updateBlockParameters();
+        updateParameters();
     }
-    for (; pos < numSamples; ++pos)
-        left[pos] = layer.process (voiceParams, layerMod) * volume.getNextValue();
+    render (numSamples);
 
     for (int ch = 1; ch < buffer.getNumChannels(); ++ch)
         buffer.copyFrom (ch, 0, buffer, 0, 0, numSamples);
+
+    lfoLedUpper.store (0.5f + 0.5f * synth.getUpper().getLastLfo());
+    lfoLedLower.store (0.5f + 0.5f * synth.getLower().getLastLfo());
 }
 
 juce::AudioProcessorEditor* PolysynthProcessor::createEditor()
 {
-    // Temporary: the host-style generic editor until the custom panel is designed.
-    return new juce::GenericAudioProcessorEditor (*this);
+    return new PolysynthEditor (*this);
 }
 
 void PolysynthProcessor::getStateInformation (juce::MemoryBlock& destData)
@@ -102,7 +175,10 @@ void PolysynthProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         if (xml->hasTagName (apvts.state.getType()))
+        {
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
+            panelLayer.referTo (apvts.state.getPropertyAsValue ("panelLayer", nullptr, true));
+        }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

@@ -2,7 +2,7 @@
 
 #include "Parameters.h"
 
-#include <artinod/Layer.h>
+#include <artinod/Synth.h>
 #include <juce_audio_utils/juce_audio_utils.h>
 
 class PolysynthProcessor final : public juce::AudioProcessor
@@ -36,15 +36,24 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
 
+    /** Which layer the panel edits; stored with the session, not automatable. */
+    juce::Value panelLayer;
+
+    /** Current LFO phase indicators for the panel (0..1 brightness). */
+    std::atomic<float> lfoLedUpper { 0.0f }, lfoLedLower { 0.0f };
+
 private:
     void handleMidi (const juce::MidiMessage& m);
-    void updateBlockParameters();
+    void updateParameters();
 
-    artinod::params::ParamPointers ptrs;
-    artinod::Layer layer;
-    artinod::VoiceParams voiceParams;
-    artinod::LayerMod layerMod;
+    artinod::params::LayerParams upperPtrs, lowerPtrs;
+    artinod::params::GlobalParams globalPtrs;
+    artinod::Synth synth;
+    artinod::VoiceParams upperParams, lowerParams;
+    artinod::LayerMod upperMod, lowerMod;
     juce::SmoothedValue<float> volume;
+    double hostBpm = 120.0;
+    bool wasPlaying = false;
     float pitchWheel = 0.0f; // -1..1
     bool sustainPedal = false;
 

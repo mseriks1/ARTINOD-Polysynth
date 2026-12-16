@@ -17,3 +17,5 @@ assumptions in the code and should be checked against a clearer scan or measurem
 | LFO max delay | `Lfo::kMaxDelaySec` | 4 s | Service adj. 21. |
 | VCF feedback source in 12 dB mode | `OtaLadder` | stage 4 | Assumed; check schematic. |
 | VCA tremolo depth per step | `Voice::process` | 15 % per step | Assumption. |
+| Arpeggio note order | `Arpeggiator` | Order played | Owner's manual p. 13 says notes are played in the order entered. Some units are reported to sort by pitch; verify. |
+| Split point | `Synth::setSplitPoint` | C4 (MIDI 60), adjustable | Manual: lower 2 octaves / upper 3 octaves on a 61-key keyboard. |
