@@ -1,0 +1,59 @@
+* ARTINOD J8 - Voice board VCF section (HPF out -> IR3109 x4 -> pin 15), from service manual p.12
+* OTA cells are modelled as ideal differential pairs: Iout = Iabc * tanh(Vd / (2 Vt)).
+* Buffers inside the IR3109 are ideal unity followers.
+.param Vt=0.02585
+.param fc=1000
+.param kres=0
+* Iabc for a given cutoff: wc = (Iabc/2Vt) * (Rn/68k) / C  with Rn = 68k||68k||560
+.param C=240p
+.param Rn={1/(1/68k+1/68k+1/560)}
+.param Iabc={2*Vt*2*3.14159265*fc*C*68k/Rn}
+* resonance OTA bias: loop gain kres means Ires*(1/(2Vt))*(1/67.7) = kres/68k
+.param Ires={kres*2*Vt*67.67/68k + 1e-12}
+
+* input (HPF output, after TR19A follower)
+Vin in 0 DC 0 AC 1 SIN(0 {vamp} {fin})
+.param vamp=0 fin=100
+
+* ---- stage 1: node n1 = pin 2
+R145 in n1 150k
+R146 o1 n1 68k
+R139 n1 0 560
+B1 0 c1 I = {Iabc} * tanh(-V(n1)/(2*Vt))
+C47 c1 0 {C}
+Eb1 o1 0 c1 0 1
+* ---- stage 2
+R147 o1 n2 68k
+R149 o2 n2 68k
+R148 n2 0 560
+B2 0 c2 I = {Iabc} * tanh(-V(n2)/(2*Vt))
+C48 c2 0 {C}
+Eb2 o2 0 c2 0 1
+* ---- stage 3
+R150 o2 n3 68k
+R154 o3 n3 68k
+R155 n3 0 560
+B3 0 c3 I = {Iabc} * tanh(-V(n3)/(2*Vt))
+C50 c3 0 {C}
+Eb3 o3 0 c3 0 1
+* ---- stage 4
+R153 o3 n4 68k
+R151 o4 n4 68k
+R152 n4 0 560
+B4 0 c4 I = {Iabc} * tanh(-V(n4)/(2*Vt))
+C49 c4 0 {C}
+Eb4 o4 0 c4 0 1
+
+* ---- resonance OTA IC25A
+R135 o4 r1 100k
+C44 r1 r2 0.47u
+R134 r2 0 1.5k
+* bass compensation branch from HPF output
+C46 in h1 0.1u
+R137 h1 h2 150k
+R138 h2 0 10k
+R136 h2 r3 100k
+R133 r3 0 1.5k
+* output current into stage-1 node: negative feedback of (out - comp)
+B5 0 n1 I = -{Ires} * tanh((V(r2)-V(r3))/(2*Vt))
+.end

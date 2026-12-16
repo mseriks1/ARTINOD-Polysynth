@@ -56,6 +56,15 @@ public:
     static constexpr float kMinHz = 15.0f;
     static constexpr float kMaxHz = 2000.0f;
 
+    /**
+        Corner for the circuit HPF. The OTA-C stage always has some bias current, so even at 0 it
+        blocks DC (the waveform converters output 0..10 V). 10 Hz at 0 is an assumption.
+    */
+    static float cutoffFor (float amount) noexcept
+    {
+        return amount <= 0.0f ? 10.0f : expMap (amount, kMinHz, kMaxHz);
+    }
+
 private:
     float sampleRate = 48000.0f;
     OnePole lp;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Analog.h"
+#include "Circuit.h"
 #include "Envelope.h"
 #include "Filters.h"
 #include "Vco.h"
@@ -74,9 +75,13 @@ public:
         vco2.prepare (sr);
         hpf.prepare (sr);
         vcf.prepare (sr);
+        vcaCoupling.prepare (sr, 1.0f / (kTwoPi * 100000.0f * 1.0e-6f));
         env1.prepare (sr);
         env2.prepare (sr);
         glideCoef = 1.0f;
+        gCv = std::tan (kPi * 1.0f / (kTwoPi * 20000.0f * 0.01e-6f) / sr);
+        gMod = std::tan (kPi * 1.0f / (kTwoPi * 47000.0f * 0.01e-6f) / sr);
+        gPwm = std::tan (kPi * 1.0f / (kTwoPi * 33000.0f * 0.01e-6f) / sr);
         reset();
     }
 
@@ -86,6 +91,11 @@ public:
         vco2.reset (0.37f);
         hpf.reset();
         vcf.reset();
+        vcaCoupling.reset();
+        modLp.reset();
+        pwmLp.reset();
+        cv1Lp.reset();
+        cv2Lp.reset();
         env1.reset();
         env2.reset();
     }
@@ -114,6 +124,8 @@ public:
 
     void noteOn (int midiNote) noexcept
     {
+        if (! isActive())
+            needsSettle = true;
         note = midiNote;
         if (! hasPlayed || glideCoef >= 1.0f)
             currentPitch = static_cast<float> (midiNote);
@@ -164,7 +176,8 @@ public:
         const float pitch2 = keyPitch + 0.01f * (tol.vco2Cents + drift2.process (analogAmount));
 
         // VCO modulator: LFO + ENV-1 summed, routed to VCO-1, both or VCO-2.
-        const float modOct = p.vcoLfoMod * 2.0f * m.lfo + p.vcoEnvMod * 4.0f * e1;
+        // IC19 integrates the OTA current with 47k || 0.01 uF: a 340 Hz low-pass (section 4).
+        const float modOct = modLp.processLP (p.vcoLfoMod * 2.0f * m.lfo + p.vcoEnvMod * 4.0f * e1, gMod);
         const float mod1 = p.vcoModDest <= 1 ? modOct : 0.0f;
         const float mod2 = p.vcoModDest >= 1 ? modOct : 0.0f;
 
@@ -174,6 +187,8 @@ public:
             pwm *= 0.5f * (m.lfo + 1.0f);
         else if (p.pwmSource == 2)
             pwm *= std::abs (e1);
+        // IC21: 33k || 0.01 uF, a 480 Hz low-pass on the PWM voltage (section 5).
+        pwm = pwmLp.processLP (pwm, gPwm);
         const float pw = 0.5f + tol.pulseWidthOffset - 0.45f * std::clamp (pwm, 0.0f, 1.0f);
         vco1.setPulseWidth (pw);
         vco2.setPulseWidth (pw);
@@ -185,7 +200,7 @@ public:
         else
         {
             const float bend2 = m.bendVco2 ? m.pitchBendSemis : 0.0f;
-            f2 = midiToHz (pitch2 + p.vco2Semis + p.vco2Fine + bend2 + 12.0f * mod2);
+            f2 = midiToHz (pitch2 + p.vco2Semis + p.vco2Fine + bend2 + 12.0f * cv2Lp.processLP (mod2, gCv));
         }
         vco2.setWave (p.vco2Wave);
 
@@ -193,16 +208,24 @@ public:
         const float footOffset = 12.0f * static_cast<float> (p.vco1Range - 1);
         const float bend1 = m.bendVco1 ? m.pitchBendSemis : 0.0f;
         const float xmodOct = p.crossMod * kCrossModOctaves * lastVco2;
-        const float f1 = midiToHz (pitch1 + footOffset + bend1 + 12.0f * (mod1 + xmodOct));
+        // Modulation and cross-mod are summed in IC1A, whose 0.01 uF (C1A) across ~20k makes an
+        // 800 Hz low-pass before the exponential converter (section 1).
+        const float f1 = midiToHz (pitch1 + footOffset + bend1 + 12.0f * cv1Lp.processLP (mod1 + xmodOct, gCv));
         vco1.setWave (p.vco1Wave);
+        if (needsSettle)
+            settleCoupling (p, f1, f2);
         const float o1 = vco1.process (f1);
 
         const float o2 = vco2.process (f2, p.vco2Sync && vco1.wrapped(), vco1.wrapFraction());
         lastVco2 = o2;
 
-        // Source mixer: equal-sum crossfade.
-        float x = (1.0f - p.sourceMix) * o1 + p.sourceMix * o2;
-        x = hpf.process (x, p.hpf);
+        // Waveform converter outputs in volts, as on the module board (section 2, 3).
+        const float v1 = toVolts (p.vco1Wave, o1);
+        const float v2 = toVolts (p.vco2Wave, o2);
+
+        // Source mixer: two BA662 OTAs into IC24, crossfaded by SOURCE MIX (section 6).
+        float x = circuit::SourceMixer::process (v1, 1.0f - p.sourceMix, v2, p.sourceMix);
+        x = hpf.process (x, HighPass6::cutoffFor (p.hpf));
 
         // VCF cutoff CV in octaves around a base frequency.
         const float envForVcf = p.vcfEnvSelect == 0 ? e1 : e2;
@@ -212,29 +235,75 @@ public:
                                 + p.vcfKeyFollow * (keyPitch - 60.0f) / 12.0f
                                 + m.bendVcfOctaves + tol.cutoffOctaves;
         const float cutoffHz = kVcfBaseHz * std::exp2 (cutoffOct);
-        vcf.setSlope (p.slope);
-        // The mixer drives the OTA ladder hard enough for its tanh stages to round the sound.
-        const float y = kFilterMakeup * vcf.process (x * kFilterDrive, cutoffHz, p.resonance * tol.resonanceScale);
+        const float k = kMaxResonance * p.resonance * tol.resonanceScale;
+        const float y = vcf.process (x, cutoffHz, k,
+                                     p.slope == OtaLadder::Slope::dB12 ? circuit::Ir3109::Output::Pole2
+                                                                       : circuit::Ir3109::Output::Pole4);
 
-        // VCA: ENV-2 times level, LFO tremolo in four steps, gentle OTA saturation.
+        // VCA: BA662 with linear control from ENV-2 (section 10); LFO tremolo in four steps.
         const float trem = 1.0f + static_cast<float> (p.vcaLfoMod) * 0.15f * m.lfo;
-        const float gain = e2 * p.vcaLevel * trem * tol.levelScale;
-        return fastTanh (y * gain * 1.2f) * 0.8f;
+        const float control = std::max (0.0f, e2 * p.vcaLevel * trem * tol.levelScale);
+        return kOutputScale * circuit::OtaVca::process (vcaCoupling.process (y), control);
+    }
+
+    /**
+        On the hardware the VCOs never stop, so the coupling capacitors after the mixer are always
+        charged to the waveform's DC level (the converters output 0..10 V). This voice only runs
+        while a note sounds, so before the first sample it measures the mixer's DC over at least
+        one VCO period and presets the HPF to it, instead of letting a DC step through.
+    */
+    void settleCoupling (const VoiceParams& p, float f1, float f2) noexcept
+    {
+        needsSettle = false;
+        Vco a = vco1, b = vco2;
+        const float slowest = std::max (1.0f, std::min (f1, f2));
+        const int n = std::clamp (static_cast<int> (2.0f * sampleRate / slowest), 64, static_cast<int> (0.05f * sampleRate));
+        double sum = 0.0;
+        for (int i = 0; i < n; ++i)
+        {
+            const float o1 = a.process (f1);
+            const float o2 = b.process (f2, p.vco2Sync && a.wrapped(), a.wrapFraction());
+            sum += circuit::SourceMixer::process (toVolts (p.vco1Wave, o1), 1.0f - p.sourceMix,
+                                                  toVolts (p.vco2Wave, o2), p.sourceMix);
+        }
+        hpf.reset();
+        hpf.preset (static_cast<float> (sum / n));
+        vcf.reset();
+        vcaCoupling.reset();
+    }
+
+    /** Converts a +/-1 VCO shape to the waveform converter's output voltage. */
+    static float toVolts (Vco::Wave w, float shape) noexcept
+    {
+        switch (w)
+        {
+            case Vco::Wave::Saw: return -5.0f * (shape + 1.0f); // 0 .. -10 V ramp
+            case Vco::Wave::Triangle:
+            case Vco::Wave::Pulse:
+            case Vco::Wave::Square: return 5.0f * (shape + 1.0f); // 0 .. +10 V
+            case Vco::Wave::Sine:
+            case Vco::Wave::Noise: return 5.0f * shape; // +/- 5 V
+        }
+        return 0.0f;
     }
 
     /** Lowest VCF cutoff (slider at 0). Placeholder until measured. */
     static constexpr float kVcfBaseHz = 15.0f;
-    /** Level into the filter: about +/- 1.6 peak, where the OTA tanh is clearly non-linear. */
-    static constexpr float kFilterDrive = 1.6f;
-    static constexpr float kFilterMakeup = 0.55f;
+    /** Resonance loop gain at full slider; 4 is the edge of self-oscillation. */
+    static constexpr float kMaxResonance = 4.6f;
+    /** Plugin output per volt at OUT A (3 Vpp full-level square = +/- 0.6). */
+    static constexpr float kOutputScale = 0.4f;
     /** Cross-mod depth at full slider in octaves per unit of VCO-2 output. To be calibrated. */
     static constexpr float kCrossModOctaves = 4.0f;
 
 private:
     float sampleRate = 48000.0f;
     Vco vco1, vco2;
-    HighPass6 hpf;
-    OtaLadder vcf;
+    circuit::OtaHighPass hpf;
+    circuit::Ir3109 vcf;
+    circuit::Coupling vcaCoupling; // C52A/C51A 1 uF into 100k
+    OnePole modLp, pwmLp, cv1Lp, cv2Lp;
+    float gCv = 0.0f, gMod = 0.0f, gPwm = 0.0f;
     Envelope env1, env2;
     int note = 60;
     float currentPitch = 60.0f;
@@ -245,5 +314,6 @@ private:
     float analogAmount = -1.0f;
     float lastVco2 = 0.0f;
     bool hasPlayed = false;
+    bool needsSettle = true;
 };
 } // namespace artinod

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Common.h"
+#include "Circuit.h"
 
 namespace artinod
 {
@@ -143,11 +143,8 @@ private:
         return 0.0f;
     }
 
-    /** Soft triangle-to-sine converter, like a differential pair shaper. */
-    static float sineShaper (float tri) noexcept
-    {
-        return std::sin (std::clamp (tri, -1.0f, 1.0f) * (kPi * 0.5f));
-    }
+    /** Triangle-to-sine converter: the TR10A/TR11A differential pair (module board, VCO-2). */
+    static float sineShaper (float tri) noexcept { return circuit::diffPairSine (std::clamp (tri, -1.0f, 1.0f)); }
 
     float sampleRate = 48000.0f;
     float phase = 0.0f;

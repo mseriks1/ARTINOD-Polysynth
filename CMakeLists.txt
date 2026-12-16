@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(ARTINOD_Polysynth VERSION 0.4.0 LANGUAGES C CXX)
+project(ARTINOD_Polysynth VERSION 0.5.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -98,7 +98,9 @@ if(POLY_BUILD_TESTS)
     tests/LayerTests.cpp
     tests/ArpTests.cpp
     tests/SynthTests.cpp
-    tests/AnalogTests.cpp)
+    tests/AnalogTests.cpp
+    tests/CircuitTests.cpp)
+  target_compile_definitions(polysynth_tests PRIVATE POLY_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
   target_link_libraries(polysynth_tests PRIVATE polysynth_dsp Catch2::Catch2WithMain)
   if(NOT MSVC)
     target_compile_options(polysynth_tests PRIVATE -Wall -Wextra -Werror)

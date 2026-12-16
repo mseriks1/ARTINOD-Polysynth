@@ -29,3 +29,13 @@ assumptions in the code and should be checked against a clearer scan or measurem
 |---|---|---|
 | User patch file | `~/Library/Application Support/ARTINOD/J8/UserPatches.xml` | Sandboxed AU hosts (Logic, GarageBand) may redirect or block this path. Check on a Mac before release; fall back to saving user patches in the host session. |
 | Host programs | Factory patches only, loaded into Upper | User patches are not exposed as host programs. |
+
+## Circuit engine (0.5.0)
+
+| Item | Assumption | Note |
+|---|---|---|
+| BA662 and IR3109 OTA cells | Plain differential pairs, no linearising diodes | Sets how hard the mixer, VCF and VCA compress. Datasheets not available. |
+| HPF corner at slider 0 | 10 Hz (DC block) | The bias network around TR18A could not be read with certainty. |
+| Resonance at full slider | Loop gain 4.6 (self-oscillates) | Depends on TR17A's current range. |
+| Source mix law | Linear crossfade of the two OTA currents | TR5A/TR12A drive circuit not fully traced. |
+| IR3R01 envelope | Behavioural RC model | Chip internals are not in the manual. |

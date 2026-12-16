@@ -34,7 +34,7 @@ Plugin (macOS):
 The macOS plugins are also built on every push to `main`; download the zip from the
 workflow run's artifacts and run `INSTALL.command`.
 
-## Status (0.4.0)
+## Status (0.5.0)
 
 Done: two layers (upper/lower) with their own patch, Whole/Dual/Split key modes with
 balance and split point, 8 voices (4+4 in Dual/Split), Poly-1/Poly-2/Unison/Solo, hold per
@@ -52,6 +52,11 @@ Panel, then Bank and Patch Number to load into that layer. Write, then a bank 5-
 number, stores the edited layer under a name. Host programs list the factory patches.
 `tools/PresetAudit.cpp` (`-DPOLY_BUILD_AUDIT=ON`) hosts the built VST3 and checks every
 factory program for silence, clipping and NaN.
+
+Circuit engine (0.5.0): the mixer, HPF, IR3109 VCF (four inverting OTA stages, resonance OTA
+with bass compensation) and VCA are modelled in volts with the service manual's component
+values, and the VCF is tested against ngspice. See `docs/circuits/voice-board.md` and
+`spice/`.
 
 Next: calibration of the values listed in
 `docs/open-questions.md`, CPU optimisation.
