@@ -14,9 +14,30 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
-    static constexpr int kBaseHeight = 600;
+    static constexpr int kBaseHeight = 680;
 
 private:
+    /** Patch number display: the loaded patch of each layer. */
+    class PatchDisplay final : public juce::Component
+    {
+    public:
+        explicit PatchDisplay (PolysynthEditor& e) : editor (e) {}
+        void paint (juce::Graphics&) override;
+
+    private:
+        PolysynthEditor& editor;
+    };
+
+    void patchNumberPressed (int number);
+    void layoutPatchStrip (juce::Rectangle<int> area);
+    void writeTo (int slot);
+
+    PatchDisplay patchDisplay { *this };
+    juce::OwnedArray<juce::TextButton> bankButtons, numberButtons;
+    juce::TextButton writeButton { "Write" };
+    int selectedBank = 0;
+    juce::String statusText;
+
     void valueChanged (juce::Value&) override;
     void timerCallback() override;
     void bindLayer();

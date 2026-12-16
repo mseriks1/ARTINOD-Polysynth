@@ -101,6 +101,35 @@ PolysynthEditor::PolysynthEditor (PolysynthProcessor& p) : AudioProcessorEditor 
     s->addColumn ({ global (new Switch ("VCO-1", "On", 48), "bendVco1"), global (new Switch ("VCO-2", "On", 48), "bendVco2") });
     s->addColumn ({ global (new Knob ("VCO Range", 64), "bendVcoRange"), global (new Knob ("VCF", 64), "bendVcf") });
 
+    // ---- Patch memory strip ----
+    content.addAndMakeVisible (patchDisplay);
+    for (int i = 0; i < 8; ++i)
+    {
+        auto* b = bankButtons.add (new juce::TextButton (juce::String (i + 1)));
+        b->onClick = [this, i] {
+            selectedBank = i;
+            for (int j = 0; j < bankButtons.size(); ++j)
+                bankButtons[j]->setToggleState (j == i, juce::dontSendNotification);
+            statusText = i < 4 ? "Bank " + juce::String (i + 1) + ": factory" : "Bank " + juce::String (i + 1) + ": user";
+            patchDisplay.repaint();
+        };
+        content.addAndMakeVisible (b);
+        auto* n = numberButtons.add (new juce::TextButton (juce::String (i + 1)));
+        n->onClick = [this, i] { patchNumberPressed (i); };
+        content.addAndMakeVisible (n);
+    }
+    writeButton.setClickingTogglesState (true);
+    writeButton.onClick = [this] {
+        statusText = writeButton.getToggleState() ? "Write: pick bank 5-8, then a number" : juce::String();
+        patchDisplay.repaint();
+    };
+    content.addAndMakeVisible (writeButton);
+    {
+        const int slot = proc.getLoadedSlot (0);
+        selectedBank = slot >= 0 ? slot / 8 : 0;
+        bankButtons[selectedBank]->setToggleState (true, juce::dontSendNotification);
+    }
+
     panelLayer.referTo (proc.panelLayer);
     panelLayer.addListener (this);
     bindLayer();
@@ -150,12 +179,123 @@ void PolysynthEditor::bindLayer()
     repaint();
 }
 
-void PolysynthEditor::valueChanged (juce::Value&) { bindLayer(); }
+void PolysynthEditor::valueChanged (juce::Value&)
+{
+    bindLayer();
+    patchDisplay.repaint();
+}
+
+void PolysynthEditor::patchNumberPressed (int number)
+{
+    const int slot = selectedBank * 8 + number;
+    const int layerIndex = (int) panelLayer.getValue();
+
+    if (writeButton.getToggleState())
+    {
+        writeButton.setToggleState (false, juce::dontSendNotification);
+        if (! presets::PatchBank::isUserSlot (slot))
+        {
+            statusText = "Banks 1-4 are factory patches. Write to bank 5-8.";
+            patchDisplay.repaint();
+            return;
+        }
+        writeTo (slot);
+        return;
+    }
+
+    proc.loadPatch (slot, layerIndex);
+    statusText = {};
+    patchDisplay.repaint();
+}
+
+void PolysynthEditor::writeTo (int slot)
+{
+    auto* w = new juce::AlertWindow ("Write patch " + juce::String (presets::PatchBank::slotToNumber (slot)),
+                                     "Name for the new patch:", juce::MessageBoxIconType::NoIcon, this);
+    w->addTextEditor ("name", proc.getPatchBank().getName (slot) == "Init" ? juce::String ("My Patch")
+                                                                            : proc.getPatchBank().getName (slot));
+    w->addButton ("Write", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<PolysynthEditor> safe (this);
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, slot] (int result) {
+                            if (safe == nullptr || result != 1)
+                                return;
+                            const auto name = w->getTextEditorContents ("name").trim();
+                            const bool ok = safe->proc.writePatch (slot, (int) safe->panelLayer.getValue(),
+                                                                   name.isEmpty() ? juce::String ("Untitled") : name);
+                            safe->statusText = ok ? "Saved to " + juce::String (presets::PatchBank::slotToNumber (slot))
+                                                  : juce::String ("Could not save the patch file");
+                            safe->patchDisplay.repaint();
+                        }),
+                        true);
+}
+
+void PolysynthEditor::PatchDisplay::paint (juce::Graphics& g)
+{
+    auto a = getLocalBounds().toFloat();
+    g.setColour (juce::Colour (0xff0a0c0d));
+    g.fillRoundedRectangle (a, 4.0f);
+    g.setColour (colours::rule);
+    g.drawRoundedRectangle (a.reduced (0.5f), 4.0f, 1.0f);
+
+    auto& p = editor.proc;
+    const bool whole = (int) std::lround (p.apvts.getRawParameterValue ("keyMode")->load()) == 0;
+    const int edited = (int) editor.panelLayer.getValue();
+    auto r = getLocalBounds().reduced (10, 6);
+
+    auto line = [&] (int layer, juce::Rectangle<int> row) {
+        const int slot = p.getLoadedSlot (layer);
+        const bool active = layer == 0 || ! whole;
+        const auto accent = layer == 0 ? colours::upper : colours::lower;
+        g.setColour (active ? accent : colours::rule);
+        g.setFont (legendFont (11.0f, true));
+        g.drawText (layer == 0 ? "UPPER" : "LOWER", row.removeFromLeft (52), juce::Justification::centredLeft);
+        g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 17.0f, juce::Font::bold)));
+        g.drawText (slot >= 0 ? juce::String (presets::PatchBank::slotToNumber (slot)) : juce::String ("--"),
+                    row.removeFromLeft (34), juce::Justification::centredLeft);
+        g.setFont (legendFont (14.0f, layer == edited));
+        g.setColour (active ? colours::legend : colours::dimLegend);
+        g.drawText (slot >= 0 ? p.getPatchBank().getName (slot) : juce::String ("Manual"), row,
+                    juce::Justification::centredLeft, true);
+    };
+
+    auto left = r.removeFromLeft (r.getWidth() * 2 / 3);
+    line (0, left.removeFromTop (left.getHeight() / 2));
+    line (1, left);
+
+    g.setColour (colours::dimLegend);
+    g.setFont (legendFont (11.0f, false));
+    g.drawFittedText (editor.statusText, r, juce::Justification::centredRight, 2);
+}
+
+void PolysynthEditor::layoutPatchStrip (juce::Rectangle<int> area)
+{
+    patchDisplay.setBounds (area.removeFromLeft (460));
+    area.removeFromLeft (24);
+
+    auto group = [] (juce::OwnedArray<juce::TextButton>& buttons, juce::Rectangle<int> r) {
+        const int w = r.getWidth() / buttons.size();
+        for (auto* b : buttons)
+            b->setBounds (r.removeFromLeft (w).reduced (2, 0));
+    };
+    auto banks = area.removeFromLeft (360);
+    group (bankButtons, banks.removeFromBottom (28));
+    area.removeFromLeft (24);
+    auto numbers = area.removeFromLeft (360);
+    group (numberButtons, numbers.removeFromBottom (28));
+    area.removeFromLeft (24);
+    writeButton.setBounds (area.removeFromLeft (90).removeFromBottom (28));
+}
 
 void PolysynthEditor::timerCallback()
 {
     const bool upperShown = (int) panelLayer.getValue() == 0;
     lfoSection->setLed ((upperShown ? proc.lfoLedUpper : proc.lfoLedLower).load());
+
+    // Light the number of the patch loaded into the edited layer while its bank is shown.
+    const int loaded = proc.getLoadedSlot (upperShown ? 0 : 1);
+    for (int i = 0; i < numberButtons.size(); ++i)
+        numberButtons[i]->setToggleState (loaded == selectedBank * 8 + i, juce::dontSendNotification);
 }
 
 void PolysynthEditor::paint (juce::Graphics& g)
@@ -171,6 +311,15 @@ void PolysynthEditor::paint (juce::Graphics& g)
     g.setFont (legendFont (24.0f, false));
     g.drawText ("J8", header.removeFromLeft (50), juce::Justification::centredLeft);
 
+    // Captions above the patch buttons.
+    {
+        g.setColour (colours::legend);
+        g.setFont (legendFont (11.0f, true));
+        const int y = 12 + 34;
+        g.drawText ("BANK", 12 + 460 + 24, y, 360, 20, juce::Justification::centredLeft);
+        g.drawText ("PATCH NUMBER", 12 + 460 + 24 + 360 + 24, y, 360, 20, juce::Justification::centredLeft);
+    }
+
     g.setColour (colours::dimLegend);
     g.setFont (legendFont (12.0f, true));
     const bool upper = (int) panelLayer.getValue() == 0;
@@ -185,8 +334,9 @@ void PolysynthEditor::resized()
     content.setBounds (0, 0, baseWidth, kBaseHeight);
 
     auto area = juce::Rectangle<int> (0, 0, baseWidth, kBaseHeight).reduced (12);
-    auto header = area.removeFromTop (34);
-    juce::ignoreUnused (header);
+    area.removeFromTop (34); // brand line, painted by the editor
+    layoutPatchStrip (area.removeFromTop (56));
+    area.removeFromTop (10);
 
     auto layoutRow = [] (juce::OwnedArray<Section>& row, juce::Rectangle<int> r) {
         int total = 0;

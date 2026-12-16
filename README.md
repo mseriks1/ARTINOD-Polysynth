@@ -34,7 +34,7 @@ Plugin (macOS):
 The macOS plugins are also built on every push to `main`; download the zip from the
 workflow run's artifacts and run `INSTALL.command`.
 
-## Status (0.3.0)
+## Status (0.4.0)
 
 Done: two layers (upper/lower) with their own patch, Whole/Dual/Split key modes with
 balance and split point, 8 voices (4+4 in Dual/Split), Poly-1/Poly-2/Unison/Solo, hold per
@@ -43,7 +43,15 @@ section, polyphonic portamento (off/upper/all), arpeggiator (Up/Down/Up&Down/Ran
 VCO-1/2 with sync and cross-mod, PWM, source mixer, HPF, 12/24 dB resonant VCF,
 two RC-style envelopes with key follow, LFO with delay per layer, VCA with tremolo,
 per-voice component tolerances and free-running VCO drift (Drift control), 2x oversampling
-with a half-band decimator, filter drive into the OTA saturation, and an ARTINOD panel with the same section layout (see `docs/panel-0.2.0.png`).
+with a half-band decimator, filter drive into the OTA saturation, and an ARTINOD panel with the same section layout (see `docs/panel-0.4.0.png`).
 
-Next: patch memory and factory presets, calibration of the values listed in
+Patch memory: 8 banks x 8 patches (11-88). Banks 1-4 are factory patches (16 original
+sounds in banks 1-2), banks 5-8 are user patches saved to
+`~/Library/Application Support/ARTINOD/J8/UserPatches.xml`. Pick Upper or Lower under
+Panel, then Bank and Patch Number to load into that layer. Write, then a bank 5-8 and a
+number, stores the edited layer under a name. Host programs list the factory patches.
+`tools/PresetAudit.cpp` (`-DPOLY_BUILD_AUDIT=ON`) hosts the built VST3 and checks every
+factory program for silence, clipping and NaN.
+
+Next: calibration of the values listed in
 `docs/open-questions.md`, CPU optimisation.

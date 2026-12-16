@@ -13,6 +13,10 @@ PolysynthProcessor::PolysynthProcessor()
     panelLayer = apvts.state.getPropertyAsValue ("panelLayer", nullptr, true);
     if (panelLayer.getValue().isVoid())
         panelLayer = 0;
+
+    // Power-on sounds; a saved session replaces them in setStateInformation.
+    loadPatch (0, 0);
+    loadPatch (1, 1);
 }
 
 bool PolysynthProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -163,6 +167,44 @@ void PolysynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
 juce::AudioProcessorEditor* PolysynthProcessor::createEditor()
 {
     return new PolysynthEditor (*this);
+}
+
+static const char* slotProperty (int layer) { return layer == 0 ? "upperPatch" : "lowerPatch"; }
+
+void PolysynthProcessor::loadPatch (int slot, int layer)
+{
+    patchBank.load (slot, apvts, layer == 0 ? params::kUpperPrefix : params::kLowerPrefix);
+    apvts.state.setProperty (slotProperty (layer), slot, nullptr);
+}
+
+bool PolysynthProcessor::writePatch (int slot, int layer, const juce::String& name)
+{
+    if (! patchBank.write (slot, name, apvts, layer == 0 ? params::kUpperPrefix : params::kLowerPrefix))
+        return false;
+    apvts.state.setProperty (slotProperty (layer), slot, nullptr);
+    return true;
+}
+
+int PolysynthProcessor::getLoadedSlot (int layer) const
+{
+    return (int) apvts.state.getProperty (slotProperty (layer), -1);
+}
+
+int PolysynthProcessor::getCurrentProgram()
+{
+    const int slot = getLoadedSlot (0);
+    return slot >= 0 && slot < presets::numFactoryPatches() ? slot : 0;
+}
+
+void PolysynthProcessor::setCurrentProgram (int index)
+{
+    if (index >= 0 && index < presets::numFactoryPatches())
+        loadPatch (index, 0);
+}
+
+const juce::String PolysynthProcessor::getProgramName (int index)
+{
+    return juce::String (presets::PatchBank::slotToNumber (index)) + " " + patchBank.getName (index);
 }
 
 void PolysynthProcessor::getStateInformation (juce::MemoryBlock& destData)

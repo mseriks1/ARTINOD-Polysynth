@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(ARTINOD_Polysynth VERSION 0.3.0 LANGUAGES C CXX)
+project(ARTINOD_Polysynth VERSION 0.4.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -49,7 +49,8 @@ if(POLY_BUILD_PLUGIN)
     plugin/src/Parameters.cpp
     plugin/src/PluginProcessor.cpp
     plugin/src/PluginEditor.cpp
-    plugin/src/PanelControls.cpp)
+    plugin/src/PanelControls.cpp
+    plugin/src/Presets.cpp)
 
   target_compile_definitions(ARTINOD_Polysynth PUBLIC
     JUCE_WEB_BROWSER=0
@@ -66,6 +67,18 @@ if(POLY_BUILD_PLUGIN)
       juce::juce_recommended_config_flags
       juce::juce_recommended_lto_flags
       juce::juce_recommended_warning_flags)
+
+  # Developer tool: hosts the built VST3 and checks every factory program.
+  option(POLY_BUILD_AUDIT "Build the preset audit host" OFF)
+  if(POLY_BUILD_AUDIT)
+    juce_add_console_app(polysynth_preset_audit PRODUCT_NAME "polysynth_preset_audit")
+    target_sources(polysynth_preset_audit PRIVATE tools/PresetAudit.cpp)
+    target_compile_definitions(polysynth_preset_audit PRIVATE
+      JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(polysynth_preset_audit PRIVATE
+      juce::juce_audio_processors juce::juce_audio_formats
+      juce::juce_recommended_config_flags)
+  endif()
 endif()
 
 if(POLY_BUILD_TESTS)

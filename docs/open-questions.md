@@ -22,3 +22,10 @@ assumptions in the code and should be checked against a clearer scan or measurem
 | Filter input drive | `Voice::kFilterDrive` | 1.6 (makeup 0.55) | Chosen by ear so the OTA tanh is audible; to compare with recordings. |
 | Voice tolerances | `VoiceTolerance::make` | VCO +/-2.5 ct, cutoff +/-1 st, env +/-8 %, level +/-0.5 dB | Typical analogue spreads; scaled by the Drift control. |
 | VCO drift | `Drift` | +/-4 ct slow, 0.6 ct jitter | Typical; scaled by the Drift control. |
+
+## Patch memory (0.4.0)
+
+| Item | Assumption | Note |
+|---|---|---|
+| User patch file | `~/Library/Application Support/ARTINOD/J8/UserPatches.xml` | Sandboxed AU hosts (Logic, GarageBand) may redirect or block this path. Check on a Mac before release; fall back to saving user patches in the host session. |
+| Host programs | Factory patches only, loaded into Upper | User patches are not exposed as host programs. |

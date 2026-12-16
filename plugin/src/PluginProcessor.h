@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Parameters.h"
+#include "Presets.h"
 
 #include <artinod/Synth.h>
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -25,11 +26,18 @@ public:
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 5.0; }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return {}; }
+    // Host program list = factory patches, loaded into the upper layer.
+    int getNumPrograms() override { return artinod::presets::numFactoryPatches(); }
+    int getCurrentProgram() override;
+    void setCurrentProgram (int index) override;
+    const juce::String getProgramName (int index) override;
     void changeProgramName (int, const juce::String&) override {}
+
+    /** Patch memory. layer: 0 = upper, 1 = lower. Message thread only. */
+    void loadPatch (int slot, int layer);
+    bool writePatch (int slot, int layer, const juce::String& name);
+    int getLoadedSlot (int layer) const;
+    artinod::presets::PatchBank& getPatchBank() { return patchBank; }
 
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
@@ -43,6 +51,8 @@ public:
     std::atomic<float> lfoLedUpper { 0.0f }, lfoLedLower { 0.0f };
 
 private:
+    artinod::presets::PatchBank patchBank;
+
     void handleMidi (const juce::MidiMessage& m);
     void updateParameters();
 
