@@ -64,8 +64,8 @@ void PolysynthProcessor::updateParameters()
     }
 
     const float drift = g.drift->load() * 2.0f;
-    synth.getUpper().setDetuneAmount (drift);
-    synth.getLower().setDetuneAmount (drift);
+    synth.getUpper().setAnalogAmount (drift);
+    synth.getLower().setAnalogAmount (drift);
 
     const int portaMode = idx (g.portaMode);
     const float glide = expMap (g.portamento->load(), 0.005f, 3.0f);

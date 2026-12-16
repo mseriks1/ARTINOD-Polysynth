@@ -33,11 +33,16 @@ public:
         arp.onNoteOff = [this] (int k) { routeOff (k, true); };
     }
 
+    /** Voices run at twice the host rate and are decimated back, to keep sync and
+        cross-mod free of aliasing and let the filter saturation stay clean. */
+    static constexpr int kOversampling = 2;
+
     void prepare (float sr) noexcept
     {
-        upper.prepare (sr);
-        lower.prepare (sr);
+        upper.prepare (sr * kOversampling, 0);
+        lower.prepare (sr * kOversampling, 8);
         arp.prepare (sr);
+        decimator.reset();
         applyVoiceCounts();
     }
 
@@ -46,6 +51,7 @@ public:
         upper.reset();
         lower.reset();
         arp.reset();
+        decimator.reset();
     }
 
     Layer& getUpper() noexcept { return upper; }
@@ -107,14 +113,20 @@ public:
         if (arpOn)
             arp.tick();
 
-        if (keyMode == KeyMode::Whole)
-            return upper.process (up, modUp);
-
         // Equal-power balance between the two layers.
         const float x = 0.25f * kPi * (balance + 1.0f);
         const float gUp = std::sin (x) * 1.414f;
         const float gLo = std::cos (x) * 1.414f;
-        return gUp * upper.process (up, modUp) + gLo * lower.process (lo, modLo);
+
+        float s[kOversampling];
+        for (auto& v : s)
+        {
+            if (keyMode == KeyMode::Whole)
+                v = upper.process (up, modUp);
+            else
+                v = gUp * upper.process (up, modUp) + gLo * lower.process (lo, modLo);
+        }
+        return decimator.process (s[0], s[1]);
     }
 
 private:
@@ -169,6 +181,7 @@ private:
 
     Layer upper, lower;
     Arpeggiator arp;
+    HalfbandDecimator decimator;
     KeyMode keyMode = KeyMode::Whole;
     int splitPoint = 60;
     float balance = 0.0f;

@@ -31,16 +31,15 @@ public:
         Solo
     };
 
-    void prepare (float sr) noexcept
+    /** @param voiceSeedBase distinguishes the voice cards of the two layers. */
+    void prepare (float sr, uint32_t voiceSeedBase = 0) noexcept
     {
         sampleRate = sr;
+        seedBase = voiceSeedBase;
         lfo.prepare (sr);
-        for (int i = 0; i < kMaxVoices; ++i)
-        {
-            voices[(size_t) i].prepare (sr);
-            // Fixed per-voice tuning residue, a few cents, like a freshly computuned unit.
-            voices[(size_t) i].setDetuneCents (kVoiceDetune[(size_t) i] * detuneAmount);
-        }
+        for (auto& v : voices)
+            v.prepare (sr);
+        applyAnalog();
         heldKeys.reserve (128);
         reset();
     }
@@ -108,12 +107,14 @@ public:
     }
     AssignMode getAssignMode() const noexcept { return mode; }
 
-    /** Analogue tuning spread, 0..1 (1 = the default few cents). */
-    void setDetuneAmount (float a) noexcept
+    /** Analogue character: 0 = ideal, 1 = typical unit, 2 = worn. */
+    void setAnalogAmount (float a) noexcept
     {
-        detuneAmount = a;
-        for (int i = 0; i < kMaxVoices; ++i)
-            voices[(size_t) i].setDetuneCents (kVoiceDetune[(size_t) i] * a);
+        if (a != analogAmount)
+        {
+            analogAmount = a;
+            applyAnalog();
+        }
     }
 
     void setGlideTime (float seconds) noexcept
@@ -199,6 +200,12 @@ private:
     static void removeFrom (std::vector<int>& v, int key) noexcept
     {
         v.erase (std::remove (v.begin(), v.end(), key), v.end());
+    }
+
+    void applyAnalog() noexcept
+    {
+        for (int i = 0; i < kMaxVoices; ++i)
+            voices[(size_t) i].setAnalog (seedBase + (uint32_t) i + 1u, analogAmount);
     }
 
     bool anyGated() const noexcept
@@ -301,13 +308,12 @@ private:
         }
     }
 
-    static constexpr std::array<float, kMaxVoices> kVoiceDetune { 1.5f, -2.0f, 0.7f, -0.9f, 2.4f, -1.3f, 0.2f, -2.6f };
-
     float sampleRate = 48000.0f;
     int numVoices = kMaxVoices;
     AssignMode mode = AssignMode::Poly1;
     bool hold = false;
-    float detuneAmount = 1.0f;
+    float analogAmount = 1.0f;
+    uint32_t seedBase = 0;
     float lastLfo = 0.0f;
     std::array<Voice, kMaxVoices> voices;
     std::array<int, kMaxVoices> voiceKey { -1, -1, -1, -1, -1, -1, -1, -1 };

@@ -1,7 +1,9 @@
 // Renders a short demo phrase through the DSP core to a 24-bit WAV file, without any plugin host.
 // Usage: polysynth_render_demo out.wav
 
-#include <artinod/Layer.h>
+#include <artinod/Synth.h>
+
+#include <chrono>
 
 #include <cstdio>
 #include <fstream>
@@ -53,9 +55,11 @@ int main (int argc, char** argv)
         return 1;
     }
     const int sr = 48000;
-    Layer layer;
-    layer.prepare ((float) sr);
-    layer.getLfo().setRate (5.5f);
+    Synth synth;
+    synth.prepare ((float) sr);
+    synth.getUpper().getLfo().setRate (5.5f);
+    auto& layer = synth.getUpper();
+    double renderSeconds = 0.0;
 
     std::vector<float> out;
     auto renderSection = [&] (VoiceParams p, const std::vector<Event>& events, double length, float sweepFrom, float sweepTo) {
@@ -67,13 +71,16 @@ int main (int argc, char** argv)
             while (next < events.size() && events[next].time <= t)
             {
                 if (events[next].on)
-                    layer.noteOn (events[next].key);
+                    synth.noteOn (events[next].key);
                 else
-                    layer.noteOff (events[next].key);
+                    synth.noteOff (events[next].key);
                 ++next;
             }
             p.cutoff = sweepFrom + (sweepTo - sweepFrom) * (float) (t / length);
-            out.push_back (0.8f * layer.process (p, {}));
+            const auto t0 = std::chrono::steady_clock::now();
+            const float y = synth.process (p, p, {}, {});
+            renderSeconds += std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
+            out.push_back (0.8f * y);
         }
     };
 
@@ -133,6 +140,8 @@ int main (int argc, char** argv)
             s *= 0.89f / peak; // normalise to about -1 dBFS
 
     writeWav (argv[1], out, sr);
-    std::printf ("wrote %s: %.1f s, peak before normalising %.3f\n", argv[1], (double) out.size() / sr, (double) peak);
+    const double audioSeconds = (double) out.size() / sr;
+    std::printf ("wrote %s: %.1f s, peak before normalising %.3f, render %.1f %% of real time\n", argv[1],
+                 audioSeconds, (double) peak, 100.0 * renderSeconds / audioSeconds);
     return 0;
 }

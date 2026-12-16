@@ -19,3 +19,6 @@ assumptions in the code and should be checked against a clearer scan or measurem
 | VCA tremolo depth per step | `Voice::process` | 15 % per step | Assumption. |
 | Arpeggio note order | `Arpeggiator` | Order played | Owner's manual p. 13 says notes are played in the order entered. Some units are reported to sort by pitch; verify. |
 | Split point | `Synth::setSplitPoint` | C4 (MIDI 60), adjustable | Manual: lower 2 octaves / upper 3 octaves on a 61-key keyboard. |
+| Filter input drive | `Voice::kFilterDrive` | 1.6 (makeup 0.55) | Chosen by ear so the OTA tanh is audible; to compare with recordings. |
+| Voice tolerances | `VoiceTolerance::make` | VCO +/-2.5 ct, cutoff +/-1 st, env +/-8 %, level +/-0.5 dB | Typical analogue spreads; scaled by the Drift control. |
+| VCO drift | `Drift` | +/-4 ct slow, 0.6 ct jitter | Typical; scaled by the Drift control. |
