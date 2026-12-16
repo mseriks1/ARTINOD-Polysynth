@@ -31,6 +31,8 @@ jobs:
 
   macos-plugins:
     runs-on: macos-15
+    permissions:
+      contents: write
     timeout-minutes: 60
     needs: dsp-tests
     steps:
@@ -94,3 +96,19 @@ jobs:
           path: ${{ env.PACKAGE }}
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish development build as a GitHub pre-release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^project(ARTINOD_Polysynth VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
+          tag="v${version}-dev"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
+              --title "ARTINOD Polysynth ${version} (development build)" \
+              --notes "Ad hoc signed, not notarized. Unzip and run INSTALL.command."
+          fi
+          gh release upload "$tag" "$PACKAGE" --clobber
