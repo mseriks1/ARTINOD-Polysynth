@@ -34,6 +34,8 @@ Starter holder til å begynne med, men lisensen må være på plass (registrert 
 
 ## 3. Varemerker og design
 - Produktnavn, panel, ikoner, manual og presets skal være egne. Ingen bruk av Roland, Jupiter, JP-8 eller lignende navn, logoer, fonter eller panelgrafikk, heller ikke i presetnavn eller markedsføring.
+- Panelet kan følge samme funksjonelle layout og seksjonsrekkefølge som originalen (VCO-1, VCO-2, mikser, filter, VCA, envelopes, LFO, arpeggio), slik andre emuleringer gjør. Grafikk, typografi, farger og logostil lages selv. Det særegne fargeskjemaet og panelets helhetlige utseende kopieres ikke.
+- **Produktnavnet «ARTINOD J8» må sjekkes før lansering.** «J8» ligger tett opp til JP-8 / Jupiter-8, og Roland har selv brukt lignende navn (f.eks. JP-08 i Boutique-serien). Et navn som kan forveksles med et kjent varemerke for samme varetype gir risiko for innsigelse, selv med eget merkenavn foran. Få en kort vurdering fra en varemerkejurist, eller velg et navn med større avstand.
 - Kildekoden nevner kun generiske kretsbetegnelser i interne kommentarer. Ingen produsentnavn finnes i kode, parametre eller UI (sjekket 16.12.2026).
 - Søk opp produktnavnet hos [Patentstyret](https://search.patentstyret.no/) og [EUIPO](https://euipo.europa.eu/eSearch/) før lansering, og vurder å registrere det.
 - Plugin-ID-ene (`Artn` / `Apl8`) må aldri endres etter første utgivelse, ellers mister kundene prosjektene sine.
