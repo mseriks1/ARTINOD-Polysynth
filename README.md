@@ -38,7 +38,7 @@ workflow run's artifacts and run `INSTALL.command`.
 
 Done: one layer of 8 voices, Poly-1/Poly-2/Unison/Solo, hold, portamento, pitch bend,
 VCO-1/2 with sync and cross-mod, PWM, source mixer, HPF, 12/24 dB resonant VCF,
-two IR3R01-style envelopes with key follow, LFO with delay, VCA with tremolo.
+two RC-style envelopes with key follow, LFO with delay, VCA with tremolo.
 
 Next: Dual/Split layers, arpeggiator, oversampling, custom panel UI, calibration of the
 values listed in `docs/open-questions.md`.
