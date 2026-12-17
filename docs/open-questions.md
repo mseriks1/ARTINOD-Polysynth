@@ -42,3 +42,9 @@ assumptions in the code and should be checked against a clearer scan or measurem
 | MOD-CON scan period | One update per audio block | Not stated in the manual. |
 | Portamento range | 5 ms to 3 s per octave | Constant rate is from the schematic; the range is not. |
 | Decay/release range | 1 ms to 5 s | Attack max 6 s is from adjustment 20. |
+
+## Roland service bulletins checked (Dec 2026)
+
+- **100204 (1 Aug 1983):** corrects p. 31 of the service notes. BA662A parts are sorted: 15229802 = BA662A VCA; 152298020A = "VF selected" (colour dot); 152298020B = "offset selected" (white dot only). Roland graded the OTAs by forward voltage and offset. This supports modelling per-voice OTA offset and VF spread as a tolerance.
+- **100207 (6 Oct 1983):** hum and sound-leakage fix on all four module boards (S/N 333049 and earlier): cut a ground loop near IC28/IC29 and add a 100 Ω resistor. So the early units had some hum and voice bleed. Not modelled (and not wanted).
+- Neither is the "Circuit Description, First Edition". It is still missing.
