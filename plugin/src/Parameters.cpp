@@ -104,6 +104,17 @@ std::atomic<float>* get (juce::AudioProcessorValueTreeState& s, const juce::Stri
 
 int idx (const std::atomic<float>* a) { return (int) std::lround (a->load()); }
 bool on (const std::atomic<float>* a) { return a->load() > 0.5f; }
+
+/**
+    The module controller stores every slider as one byte in its RAM and sends it to the voices
+    through an 8-bit D/A converter and sample & holds (MOD-CON block diagram, service notes p. 7).
+    So each continuous control has 256 steps over its range.
+*/
+float q8 (const std::atomic<float>* a, float lo = 0.0f, float hi = 1.0f)
+{
+    const float n = std::clamp ((a->load() - lo) / (hi - lo), 0.0f, 1.0f);
+    return lo + (hi - lo) * std::round (n * 255.0f) / 255.0f;
+}
 } // namespace
 
 const juce::StringArray& layerParamSuffixes()
@@ -196,47 +207,47 @@ void LayerParams::fill (VoiceParams& p) const noexcept
 {
     p.vco1Range = idx (vco1Range);
     p.vco1Wave = vco1WaveFromIndex (idx (vco1Wave));
-    p.crossMod = crossMod->load();
+    p.crossMod = q8 (crossMod);
     p.vco2Semis = vco2Range->load();
-    p.vco2Fine = vco2Fine->load() * 0.01f;
+    p.vco2Fine = q8 (vco2Fine, -50.0f, 50.0f) * 0.01f;
     p.vco2LowFreq = on (vco2Low);
     p.vco2Sync = on (vco2Sync);
     p.vco2Wave = vco2WaveFromIndex (idx (vco2Wave));
-    p.vcoLfoMod = vcoLfoMod->load();
-    p.vcoEnvMod = vcoEnvMod->load();
+    p.vcoLfoMod = q8 (vcoLfoMod);
+    p.vcoEnvMod = q8 (vcoEnvMod);
     p.vcoModDest = idx (vcoModDest);
-    p.pwAmount = pwAmount->load();
+    p.pwAmount = q8 (pwAmount);
     p.pwmSource = idx (pwmSource);
-    p.sourceMix = sourceMix->load();
-    p.hpf = hpf->load();
-    p.cutoff = cutoff->load();
-    p.resonance = resonance->load();
+    p.sourceMix = q8 (sourceMix);
+    p.hpf = q8 (hpf);
+    p.cutoff = q8 (cutoff);
+    p.resonance = q8 (resonance);
     p.slope = idx (slope) == 0 ? OtaLadder::Slope::dB12 : OtaLadder::Slope::dB24;
-    p.vcfEnvMod = vcfEnvMod->load();
+    p.vcfEnvMod = q8 (vcfEnvMod);
     p.vcfEnvSelect = idx (vcfEnvSel);
-    p.vcfLfoMod = vcfLfoMod->load();
-    p.vcfKeyFollow = vcfKeyFollow->load();
-    p.vcaLevel = vcaLevel->load();
+    p.vcfLfoMod = q8 (vcfLfoMod);
+    p.vcfKeyFollow = q8 (vcfKeyFollow, 0.0f, 1.2f);
+    p.vcaLevel = q8 (vcaLevel);
     p.vcaLfoMod = idx (vcaLfoMod);
 
-    p.env1.attackSec = Envelope::sliderToSeconds (env1A->load());
-    p.env1.decaySec = Envelope::sliderToSeconds (env1D->load());
-    p.env1.sustain = env1S->load();
-    p.env1.releaseSec = Envelope::sliderToSeconds (env1R->load());
+    p.env1.attackSec = Envelope::attackSliderToSeconds (q8 (env1A));
+    p.env1.decaySec = Envelope::sliderToSeconds (q8 (env1D));
+    p.env1.sustain = q8 (env1S);
+    p.env1.releaseSec = Envelope::sliderToSeconds (q8 (env1R));
     p.env1.keyFollow = on (env1Kf) ? 1.0f : 0.0f;
     p.env1Inverted = on (env1Inv);
-    p.env2.attackSec = Envelope::sliderToSeconds (env2A->load());
-    p.env2.decaySec = Envelope::sliderToSeconds (env2D->load());
-    p.env2.sustain = env2S->load();
-    p.env2.releaseSec = Envelope::sliderToSeconds (env2R->load());
+    p.env2.attackSec = Envelope::attackSliderToSeconds (q8 (env2A));
+    p.env2.decaySec = Envelope::sliderToSeconds (q8 (env2D));
+    p.env2.sustain = q8 (env2S);
+    p.env2.releaseSec = Envelope::sliderToSeconds (q8 (env2R));
     p.env2.keyFollow = on (env2Kf) ? 1.0f : 0.0f;
 }
 
 void LayerParams::applyLfo (Lfo& lfo) const noexcept
 {
     lfo.setWave (static_cast<Lfo::Wave> (idx (lfoWave)));
-    lfo.setRate (expMap (lfoRate->load(), Lfo::kMinHz, Lfo::kMaxHz));
-    lfo.setDelay (lfoDelay->load() * Lfo::kMaxDelaySec);
+    lfo.setRate (expMap (q8 (lfoRate), Lfo::kMinHz, Lfo::kMaxHz));
+    lfo.setDelay (q8 (lfoDelay) * Lfo::kMaxDelaySec);
 }
 
 GlobalParams::GlobalParams (juce::AudioProcessorValueTreeState& s)

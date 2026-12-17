@@ -39,3 +39,6 @@ assumptions in the code and should be checked against a clearer scan or measurem
 | Resonance at full slider | Loop gain 4.6 (self-oscillates) | Depends on TR17A's current range. |
 | Source mix law | Linear crossfade of the two OTA currents | TR5A/TR12A drive circuit not fully traced. |
 | IR3R01 envelope | Behavioural RC model | Chip internals are not in the manual. |
+| MOD-CON scan period | One update per audio block | Not stated in the manual. |
+| Portamento range | 5 ms to 3 s per octave | Constant rate is from the schematic; the range is not. |
+| Decay/release range | 1 ms to 5 s | Attack max 6 s is from adjustment 20. |

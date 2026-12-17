@@ -26,13 +26,20 @@ public:
     /** Maximum delay, from service adjustment 21 (about 4 s). */
     static constexpr float kMaxDelaySec = 4.0f;
 
-    void prepare (float sr) noexcept { sampleRate = sr; }
+    void prepare (float sr) noexcept
+    {
+        sampleRate = sr;
+        // Output stage IC6: 100k with 0.001 uF, a 1.6 kHz low-pass (rounds the square's edges).
+        const float g = std::tan (kPi * 1.0f / (kTwoPi * 100000.0f * 1.0e-9f) / sr);
+        outG = g / (1.0f + g);
+    }
 
     void reset() noexcept
     {
         phase = 0.0f;
         held = 0.0f;
         delayGain = 1.0f;
+        outS = 0.0f;
     }
 
     void setWave (Wave w) noexcept { wave = w; }
@@ -52,15 +59,28 @@ public:
             held = rng.nextBipolar();
         }
 
+        // LFO delay (IC17 BA662 into C20 0.068 uF): an OTA charging a capacitor towards its target,
+        // so the fade-in rises at a constant rate and rounds off as the OTA leaves saturation.
         if (delayGain < 1.0f)
-            delayGain = std::min (1.0f, delayGain + 1.0f / (std::max (delaySec, 1.0e-3f) * sampleRate));
+        {
+            constexpr float kKnee = 3.0f;
+            static const float norm = 1.0f / std::tanh (kKnee);
+            const float rate = 1.0f / (std::max (delaySec, 1.0e-3f) * sampleRate);
+            delayGain += rate * std::tanh (kKnee * (1.0f - delayGain)) * norm;
+            if (delayGain > 0.9999f)
+                delayGain = 1.0f;
+        }
 
         float out = 0.0f;
         switch (wave)
         {
             case Wave::Sine:
-                out = std::sin (kTwoPi * phase);
+            {
+                // The board makes the sine from the triangle core with a diode pair (D9/D10).
+                const float tri = 1.0f - 4.0f * std::abs (phase - 0.5f);
+                out = std::tanh (1.4f * tri) / std::tanh (1.4f);
                 break;
+            }
             case Wave::RampDown:
                 out = 1.0f - 2.0f * phase;
                 break;
@@ -71,7 +91,10 @@ public:
                 out = held;
                 break;
         }
-        return out * delayGain;
+        const float v = (out * delayGain - outS) * outG;
+        const float y = v + outS;
+        outS = y + v;
+        return y;
     }
 
 private:
@@ -81,6 +104,7 @@ private:
     float delaySec = 0.0f;
     float delayGain = 1.0f;
     float held = 0.0f;
+    float outG = 1.0f, outS = 0.0f;
     Wave wave = Wave::Sine;
     Random rng { 0xC0FFEEu };
 };

@@ -36,8 +36,15 @@ public:
     static constexpr float kMinTime = 0.001f;
     static constexpr float kMaxTime = 5.0f;
 
-    /** Maps a 0..1 slider to seconds over the 1 ms .. 5 s range. */
+    /** Maps a 0..1 slider to seconds over the 1 ms .. 5 s range (decay, release: assumed). */
     static float sliderToSeconds (float x) noexcept { return expMap (x, kMinTime, kMaxTime); }
+
+    /**
+        Attack slider at 10 is trimmed to a 6 s attack period (service notes, adjustment 20,
+        "Envelope total time", VR22/VR23). The owner's manual spec says 1 ms - 5 s.
+    */
+    static constexpr float kMaxAttack = 6.0f;
+    static float attackSliderToSeconds (float x) noexcept { return expMap (x, kMinTime, kMaxAttack); }
 
     /** Attack target relative to peak. A working value until measured on hardware. */
     static constexpr float kAttackOvershoot = 1.3f;

@@ -34,7 +34,7 @@ Plugin (macOS):
 The macOS plugins are also built on every push to `main`; download the zip from the
 workflow run's artifacts and run `INSTALL.command`.
 
-## Status (0.5.0)
+## Status (0.6.0)
 
 Done: two layers (upper/lower) with their own patch, Whole/Dual/Split key modes with
 balance and split point, 8 voices (4+4 in Dual/Split), Poly-1/Poly-2/Unison/Solo, hold per
@@ -56,7 +56,9 @@ factory program for silence, clipping and NaN.
 Circuit engine (0.5.0): the mixer, HPF, IR3109 VCF (four inverting OTA stages, resonance OTA
 with bass compensation) and VCA are modelled in volts with the service manual's component
 values, and the VCF is tested against ngspice. See `docs/circuits/voice-board.md` and
-`spice/`.
+`spice/`. 0.6.0 adds the control side: 8-bit slider resolution like the module controller's
+DAC, constant-rate portamento, the LFO's diode sine, output filter and OTA delay, and the
+6 s attack trim (`docs/circuits/control-boards.md`).
 
 Next: calibration of the values listed in
 `docs/open-questions.md`, CPU optimisation.

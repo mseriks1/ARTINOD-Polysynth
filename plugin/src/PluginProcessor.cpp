@@ -72,6 +72,7 @@ void PolysynthProcessor::updateParameters()
     synth.getLower().setAnalogAmount (drift);
 
     const int portaMode = idx (g.portaMode);
+    // Seconds per octave (constant-rate glide, see Voice::setGlideTime). Range assumed.
     const float glide = expMap (g.portamento->load(), 0.005f, 3.0f);
     synth.getUpper().setGlideTime (portaMode >= 1 ? glide : 0.0f);
     synth.getLower().setGlideTime (portaMode == 2 ? glide : 0.0f);

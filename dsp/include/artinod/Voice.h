@@ -116,10 +116,18 @@ public:
         }
     }
 
-    /** Portamento time in seconds; 0 = off. */
-    void setGlideTime (float seconds) noexcept
+    /**
+        Portamento, as seconds per octave; 0 = off.
+
+        On the interface board each key CV passes an op-amp (IC27/28) driving an IR3109 OTA cell
+        into C41 0.1 uF, with the output fed back to the op-amp. The op-amp's error saturates, so
+        the OTA delivers a constant current: the pitch slides at a constant rate (linear in
+        octaves), and longer intervals take proportionally longer.
+    */
+    void setGlideTime (float secondsPerOctave) noexcept
     {
-        glideCoef = seconds <= 0.0f ? 1.0f : 1.0f - std::exp (-1.0f / (seconds * sampleRate));
+        glideCoef = secondsPerOctave <= 0.0f ? 1.0f : 0.0f;
+        glideStep = secondsPerOctave <= 0.0f ? 0.0f : 12.0f / (secondsPerOctave * sampleRate);
     }
 
     void noteOn (int midiNote) noexcept
@@ -170,7 +178,10 @@ public:
         if (p.env1Inverted)
             e1 = -e1;
 
-        currentPitch += (static_cast<float> (note) - currentPitch) * glideCoef;
+        if (glideCoef >= 1.0f)
+            currentPitch = static_cast<float> (note);
+        else
+            currentPitch += std::clamp (static_cast<float> (note) - currentPitch, -glideStep, glideStep);
         const float keyPitch = currentPitch;
         const float pitch1 = keyPitch + 0.01f * (tol.vco1Cents + drift1.process (analogAmount));
         const float pitch2 = keyPitch + 0.01f * (tol.vco2Cents + drift2.process (analogAmount));
@@ -307,7 +318,8 @@ private:
     Envelope env1, env2;
     int note = 60;
     float currentPitch = 60.0f;
-    float glideCoef = 1.0f;
+    float glideCoef = 1.0f; // 1 = no portamento
+    float glideStep = 0.0f; // semitones per sample
     VoiceTolerance tol;
     Drift drift1, drift2;
     uint32_t analogSeed = 0xffffffffu;
