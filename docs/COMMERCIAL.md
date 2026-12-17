@@ -44,3 +44,15 @@ Starter holder til å begynne med, men lisensen må være på plass (registrert 
 - Kopibeskyttelse og lisensnøkler (egen løsning eller tjeneste).
 - Betalingsløsning som håndterer MVA internasjonalt (f.eks. Paddle eller FastSpring som «merchant of record»), eller egen registrering for MVA i Norge og EU.
 - Sluttbrukeravtale (EULA), personvernerklæring og tredjepartsliste i installeren og i «Om»-vinduet.
+
+## Før salg: fjern referanselyder
+
+- `plugin/src/Presets.cpp`: `kReference` og `kReferenceInit` ("REF Reso Pad" og "REF Default",
+  bank 4 nr. 1 og 2) er lest av et
+  skjermbilde av en annen produsents emulering, kun for intern A/B-sammenligning. Fjernes før
+  utgivelse.
+- **REF-banken** (knappen «REF» i patch-stripen): `plugin/src/ReferencePatches.h`,
+  `docs/reference/jp8-factory.csv`, `tools/gen_reference_patches.py`, `refButton` i
+  `PluginEditor`, `loadReference`/`getReferenceName` i `PatchBank`, `isReferenceLoaded` og
+  `ARTINOD_AUDIT_REF` i `PluginProcessor`. 64 innstillinger lest av originalens fabrikkark for
+  intern sammenligning med opptak. Alt merket «INTERNAL REFERENCE ONLY» skal ut før salg.

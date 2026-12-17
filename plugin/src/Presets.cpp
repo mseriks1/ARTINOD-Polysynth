@@ -1,5 +1,6 @@
 #include "Presets.h"
 #include "Parameters.h"
+#include "ReferencePatches.h"
 
 namespace artinod::presets
 {
@@ -99,6 +100,36 @@ const FactoryPatch kFactory[] = {
         { "lfoRate", 0.47f }, { "lfoDelay", 0.4f }, { "env1A", 0.8f }, { "env2A", 0.8f }, { "env2D", 0.8f },
         { "env2S", 0.95f }, { "env2R", 0.86f } } },
 };
+
+/**
+    INTERNAL REFERENCE ONLY - REMOVE BEFORE RELEASE (docs/COMMERCIAL.md).
+    Panel settings read off a screenshot of another vendor's emulation, so we can A/B the same
+    patch. Slider positions are read by eye (0..1); time laws differ between products.
+    Stored in bank 4: 41 = REF Reso Pad, 42 = REF Default.
+*/
+constexpr int kReferenceSlot = 24;
+const FactoryPatch kReferenceInit {
+    "REF Default",
+    { { "vco1Range", 1 }, { "vco1Wave", 1 }, { "crossMod", 0.0f }, { "vco2Range", 0 }, { "vco2Fine", 5 },
+      { "vco2Wave", 1 }, { "vco2Sync", 0 }, { "vco2Low", 0 }, { "vcoLfoMod", 0.0f }, { "vcoEnvMod", 0.0f },
+      { "vcoModDest", 0 }, { "pwAmount", 0.46f }, { "pwmSource", 1 }, { "sourceMix", 0.5f }, { "hpf", 0.0f },
+      { "cutoff", 1.0f }, { "resonance", 0.0f }, { "slope", 1 }, { "vcfEnvMod", 1.0f }, { "vcfEnvSel", 0 },
+      { "vcfLfoMod", 0.0f }, { "vcfKeyFollow", 1.0f }, { "vcaLevel", 1.0f }, { "vcaLfoMod", 0 },
+      { "env1A", 0.0f }, { "env1D", 0.39f }, { "env1S", 0.39f }, { "env1R", 0.14f }, { "env1Kf", 0 }, { "env1Inv", 0 },
+      { "env2A", 0.0f }, { "env2D", 0.39f }, { "env2S", 0.93f }, { "env2R", 0.14f }, { "env2Kf", 0 },
+      { "lfoWave", 0 }, { "lfoRate", 0.0f }, { "lfoDelay", 0.46f } }
+};
+const FactoryPatch kReference {
+    "REF Reso Pad",
+    { { "vco1Range", 1 }, { "vco1Wave", 1 }, { "crossMod", 0.0f }, { "vco2Range", 0 }, { "vco2Fine", 10 },
+      { "vco2Wave", 1 }, { "vco2Sync", 0 }, { "vco2Low", 0 }, { "vcoLfoMod", 0.0f }, { "vcoEnvMod", 0.0f },
+      { "vcoModDest", 1 }, { "pwAmount", 0.72f }, { "pwmSource", 1 }, { "sourceMix", 0.55f }, { "hpf", 0.18f },
+      { "cutoff", 0.49f }, { "resonance", 0.81f }, { "slope", 1 }, { "vcfEnvMod", 0.96f }, { "vcfEnvSel", 0 },
+      { "vcfLfoMod", 0.0f }, { "vcfKeyFollow", 0.8f }, { "vcaLevel", 0.96f }, { "vcaLfoMod", 0 },
+      { "env1A", 0.0f }, { "env1D", 0.82f }, { "env1S", 0.0f }, { "env1R", 0.75f }, { "env1Kf", 0 }, { "env1Inv", 0 },
+      { "env2A", 0.66f }, { "env2D", 0.37f }, { "env2S", 0.91f }, { "env2R", 0.49f }, { "env2Kf", 0 },
+      { "lfoWave", 0 }, { "lfoRate", 0.68f }, { "lfoDelay", 0.0f } }
+};
 } // namespace
 
 int numFactoryPatches() { return (int) std::size (kFactory); }
@@ -115,9 +146,44 @@ PatchBank::PatchBank()
             for (const auto& [suffix, value] : kFactory[i].values)
                 t.setProperty (suffix, value, nullptr);
         }
+        if (i == kReferenceSlot)
+        {
+            t.setProperty ("name", kReference.name, nullptr);
+            for (const auto& [suffix, value] : kReference.values)
+                t.setProperty (suffix, value, nullptr);
+        }
+        if (i == kReferenceSlot + 1)
+        {
+            t.setProperty ("name", kReferenceInit.name, nullptr);
+            for (const auto& [suffix, value] : kReferenceInit.values)
+                t.setProperty (suffix, value, nullptr);
+        }
         slots[(size_t) i] = t;
     }
     loadUserBanks();
+
+    // INTERNAL REFERENCE ONLY - REMOVE BEFORE RELEASE (docs/COMMERCIAL.md).
+    static_assert (std::size (reference::kPatches) == kNumReference);
+    for (int i = 0; i < kNumReference; ++i)
+    {
+        const auto& r = reference::kPatches[i];
+        jassert (r.number == slotToNumber (i));
+        juce::ValueTree t ("PATCH");
+        t.setProperty ("name", r.name, nullptr);
+        for (const auto& v : r.values)
+            t.setProperty (v.suffix, v.value, nullptr);
+        referenceSlots[(size_t) i] = t;
+    }
+}
+
+juce::String PatchBank::getReferenceName (int slot) const
+{
+    return referenceSlots[(size_t) juce::jlimit (0, kNumReference - 1, slot)].getProperty ("name").toString();
+}
+
+void PatchBank::loadReference (int slot, juce::AudioProcessorValueTreeState& state, const juce::String& prefix) const
+{
+    loadTree (referenceSlots[(size_t) juce::jlimit (0, kNumReference - 1, slot)], state, prefix);
 }
 
 juce::String PatchBank::getName (int slot) const
@@ -127,7 +193,12 @@ juce::String PatchBank::getName (int slot) const
 
 void PatchBank::load (int slot, juce::AudioProcessorValueTreeState& state, const juce::String& prefix) const
 {
-    const auto& t = slots[(size_t) juce::jlimit (0, kNumSlots - 1, slot)];
+    loadTree (slots[(size_t) juce::jlimit (0, kNumSlots - 1, slot)], state, prefix);
+}
+
+void PatchBank::loadTree (const juce::ValueTree& t, juce::AudioProcessorValueTreeState& state,
+                          const juce::String& prefix)
+{
     for (const auto& suffix : params::layerParamSuffixes())
     {
         if (auto* p = state.getParameter (prefix + suffix))

@@ -110,7 +110,8 @@ PolysynthEditor::PolysynthEditor (PolysynthProcessor& p) : AudioProcessorEditor 
             selectedBank = i;
             for (int j = 0; j < bankButtons.size(); ++j)
                 bankButtons[j]->setToggleState (j == i, juce::dontSendNotification);
-            statusText = i < 4 ? "Bank " + juce::String (i + 1) + ": factory" : "Bank " + juce::String (i + 1) + ": user";
+            statusText = refButton.getToggleState() ? "REF bank " + juce::String (i + 1)
+                         : i < 4 ? "Bank " + juce::String (i + 1) + ": factory" : "Bank " + juce::String (i + 1) + ": user";
             patchDisplay.repaint();
         };
         content.addAndMakeVisible (b);
@@ -124,6 +125,16 @@ PolysynthEditor::PolysynthEditor (PolysynthProcessor& p) : AudioProcessorEditor 
         patchDisplay.repaint();
     };
     content.addAndMakeVisible (writeButton);
+
+    // INTERNAL REFERENCE ONLY - REMOVE BEFORE RELEASE (docs/COMMERCIAL.md).
+    refButton.setClickingTogglesState (true);
+    refButton.setTooltip ("Comparison set: the original factory patches 11-88");
+    refButton.setToggleState (proc.isReferenceLoaded (0), juce::dontSendNotification);
+    refButton.onClick = [this] {
+        statusText = refButton.getToggleState() ? "REF: original factory patches 11-88 (internal)" : juce::String();
+        patchDisplay.repaint();
+    };
+    content.addAndMakeVisible (refButton);
     {
         const int slot = proc.getLoadedSlot (0);
         selectedBank = slot >= 0 ? slot / 8 : 0;
@@ -193,9 +204,9 @@ void PolysynthEditor::patchNumberPressed (int number)
     if (writeButton.getToggleState())
     {
         writeButton.setToggleState (false, juce::dontSendNotification);
-        if (! presets::PatchBank::isUserSlot (slot))
+        if (refButton.getToggleState() || ! presets::PatchBank::isUserSlot (slot))
         {
-            statusText = "Banks 1-4 are factory patches. Write to bank 5-8.";
+            statusText = "REF and banks 1-4 are read-only. Write to bank 5-8.";
             patchDisplay.repaint();
             return;
         }
@@ -203,7 +214,7 @@ void PolysynthEditor::patchNumberPressed (int number)
         return;
     }
 
-    proc.loadPatch (slot, layerIndex);
+    proc.loadPatch (slot, layerIndex, refButton.getToggleState());
     statusText = {};
     patchDisplay.repaint();
 }
@@ -251,11 +262,13 @@ void PolysynthEditor::PatchDisplay::paint (juce::Graphics& g)
         g.setFont (legendFont (11.0f, true));
         g.drawText (layer == 0 ? "UPPER" : "LOWER", row.removeFromLeft (52), juce::Justification::centredLeft);
         g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 17.0f, juce::Font::bold)));
-        g.drawText (slot >= 0 ? juce::String (presets::PatchBank::slotToNumber (slot)) : juce::String ("--"),
-                    row.removeFromLeft (34), juce::Justification::centredLeft);
+        const bool ref = slot >= 0 && p.isReferenceLoaded (layer);
+        g.drawText (slot >= 0 ? (ref ? "R" : "") + juce::String (presets::PatchBank::slotToNumber (slot))
+                              : juce::String ("--"),
+                    row.removeFromLeft (44), juce::Justification::centredLeft);
         g.setFont (legendFont (14.0f, layer == edited));
         g.setColour (active ? colours::legend : colours::dimLegend);
-        g.drawText (slot >= 0 ? p.getPatchBank().getName (slot) : juce::String ("Manual"), row,
+        g.drawText (p.getLoadedName (layer), row,
                     juce::Justification::centredLeft, true);
     };
 
@@ -285,6 +298,8 @@ void PolysynthEditor::layoutPatchStrip (juce::Rectangle<int> area)
     group (numberButtons, numbers.removeFromBottom (28));
     area.removeFromLeft (24);
     writeButton.setBounds (area.removeFromLeft (90).removeFromBottom (28));
+    area.removeFromLeft (12);
+    refButton.setBounds (area.removeFromLeft (64).removeFromBottom (28));
 }
 
 void PolysynthEditor::timerCallback()
@@ -295,7 +310,9 @@ void PolysynthEditor::timerCallback()
     // Light the number of the patch loaded into the edited layer while its bank is shown.
     const int loaded = proc.getLoadedSlot (upperShown ? 0 : 1);
     for (int i = 0; i < numberButtons.size(); ++i)
-        numberButtons[i]->setToggleState (loaded == selectedBank * 8 + i, juce::dontSendNotification);
+        numberButtons[i]->setToggleState (loaded == selectedBank * 8 + i
+                                              && proc.isReferenceLoaded (upperShown ? 0 : 1) == refButton.getToggleState(),
+                                          juce::dontSendNotification);
 }
 
 void PolysynthEditor::paint (juce::Graphics& g)

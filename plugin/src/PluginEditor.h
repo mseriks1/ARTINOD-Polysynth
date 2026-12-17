@@ -35,6 +35,7 @@ private:
     PatchDisplay patchDisplay { *this };
     juce::OwnedArray<juce::TextButton> bankButtons, numberButtons;
     juce::TextButton writeButton { "Write" };
+    juce::TextButton refButton { "REF" }; // INTERNAL REFERENCE ONLY - REMOVE BEFORE RELEASE
     int selectedBank = 0;
     juce::String statusText;
 

@@ -171,11 +171,30 @@ juce::AudioProcessorEditor* PolysynthProcessor::createEditor()
 }
 
 static const char* slotProperty (int layer) { return layer == 0 ? "upperPatch" : "lowerPatch"; }
+static const char* referenceProperty (int layer) { return layer == 0 ? "upperRef" : "lowerRef"; }
 
-void PolysynthProcessor::loadPatch (int slot, int layer)
+void PolysynthProcessor::loadPatch (int slot, int layer, bool reference)
 {
-    patchBank.load (slot, apvts, layer == 0 ? params::kUpperPrefix : params::kLowerPrefix);
+    const auto* prefix = layer == 0 ? params::kUpperPrefix : params::kLowerPrefix;
+    if (reference)
+        patchBank.loadReference (slot, apvts, prefix);
+    else
+        patchBank.load (slot, apvts, prefix);
     apvts.state.setProperty (slotProperty (layer), slot, nullptr);
+    apvts.state.setProperty (referenceProperty (layer), reference, nullptr);
+}
+
+bool PolysynthProcessor::isReferenceLoaded (int layer) const
+{
+    return (bool) apvts.state.getProperty (referenceProperty (layer), false);
+}
+
+juce::String PolysynthProcessor::getLoadedName (int layer) const
+{
+    const int slot = getLoadedSlot (layer);
+    if (slot < 0)
+        return "Manual";
+    return isReferenceLoaded (layer) ? patchBank.getReferenceName (slot) : patchBank.getName (slot);
 }
 
 bool PolysynthProcessor::writePatch (int slot, int layer, const juce::String& name)
@@ -183,6 +202,7 @@ bool PolysynthProcessor::writePatch (int slot, int layer, const juce::String& na
     if (! patchBank.write (slot, name, apvts, layer == 0 ? params::kUpperPrefix : params::kLowerPrefix))
         return false;
     apvts.state.setProperty (slotProperty (layer), slot, nullptr);
+    apvts.state.setProperty (referenceProperty (layer), false, nullptr);
     return true;
 }
 
@@ -191,21 +211,29 @@ int PolysynthProcessor::getLoadedSlot (int layer) const
     return (int) apvts.state.getProperty (slotProperty (layer), -1);
 }
 
+int PolysynthProcessor::getNumPrograms()
+{
+    return auditReference ? presets::PatchBank::kNumReference : presets::numFactoryPatches();
+}
+
 int PolysynthProcessor::getCurrentProgram()
 {
     const int slot = getLoadedSlot (0);
-    return slot >= 0 && slot < presets::numFactoryPatches() ? slot : 0;
+    return slot >= 0 && slot < presets::numFactoryPatches() && ! isReferenceLoaded (0) ? slot : 0;
 }
 
 void PolysynthProcessor::setCurrentProgram (int index)
 {
-    if (index >= 0 && index < presets::numFactoryPatches())
+    if (auditReference && index >= 0 && index < presets::PatchBank::kNumReference)
+        loadPatch (index, 0, true);
+    else if (index >= 0 && index < presets::numFactoryPatches())
         loadPatch (index, 0);
 }
 
 const juce::String PolysynthProcessor::getProgramName (int index)
 {
-    return juce::String (presets::PatchBank::slotToNumber (index)) + " " + patchBank.getName (index);
+    return juce::String (presets::PatchBank::slotToNumber (index)) + " "
+         + (auditReference ? patchBank.getReferenceName (index) : patchBank.getName (index));
 }
 
 void PolysynthProcessor::getStateInformation (juce::MemoryBlock& destData)

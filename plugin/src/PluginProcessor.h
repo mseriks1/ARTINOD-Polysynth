@@ -27,14 +27,17 @@ public:
     double getTailLengthSeconds() const override { return 5.0; }
 
     // Host program list = factory patches, loaded into the upper layer.
-    int getNumPrograms() override { return artinod::presets::numFactoryPatches(); }
+    int getNumPrograms() override;
     int getCurrentProgram() override;
     void setCurrentProgram (int index) override;
     const juce::String getProgramName (int index) override;
     void changeProgramName (int, const juce::String&) override {}
 
     /** Patch memory. layer: 0 = upper, 1 = lower. Message thread only. */
-    void loadPatch (int slot, int layer);
+    /** reference = the internal comparison set (REMOVE BEFORE RELEASE, docs/COMMERCIAL.md). */
+    void loadPatch (int slot, int layer, bool reference = false);
+    bool isReferenceLoaded (int layer) const;
+    juce::String getLoadedName (int layer) const;
     bool writePatch (int slot, int layer, const juce::String& name);
     int getLoadedSlot (int layer) const;
     artinod::presets::PatchBank& getPatchBank() { return patchBank; }
@@ -52,6 +55,8 @@ public:
 
 private:
     artinod::presets::PatchBank patchBank;
+    // INTERNAL: ARTINOD_AUDIT_REF=1 exposes the reference set as the program list (audit tool only).
+    const bool auditReference = juce::SystemStats::getEnvironmentVariable ("ARTINOD_AUDIT_REF", {}) == "1";
 
     void handleMidi (const juce::MidiMessage& m);
     void updateParameters();

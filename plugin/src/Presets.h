@@ -42,11 +42,25 @@ public:
     static juce::ValueTree capture (const juce::String& name, juce::AudioProcessorValueTreeState& state,
                                     const juce::String& prefix);
 
+    /**
+        INTERNAL REFERENCE ONLY - REMOVE BEFORE RELEASE (docs/COMMERCIAL.md).
+        A read-only set of 64 comparison patches read off the original instrument's factory patch
+        sheets, addressed with the same bank/number pairs (11 .. 88). Used to A/B our circuit model
+        against recordings of the original playing the same patch number.
+    */
+    static constexpr int kNumReference = 64;
+    juce::String getReferenceName (int slot) const;
+    void loadReference (int slot, juce::AudioProcessorValueTreeState& state, const juce::String& prefix) const;
+
 private:
     void loadUserBanks();
     void saveUserBanks() const;
 
+    static void loadTree (const juce::ValueTree& t, juce::AudioProcessorValueTreeState& state,
+                          const juce::String& prefix);
+
     std::array<juce::ValueTree, kNumSlots> slots;
+    std::array<juce::ValueTree, kNumReference> referenceSlots;
 };
 
 /** Number of factory patches (the host's program list). */
