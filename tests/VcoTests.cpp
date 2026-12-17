@@ -65,3 +65,57 @@ TEST_CASE ("Hard sync locks the slave to the master's period", "[vco]")
         diff += std::abs (out[i] - out[i + period]);
     REQUIRE (diff / 2000.0 < 0.05);
 }
+
+namespace
+{
+/** Level of the strongest spectral line that is not a harmonic of f, relative to the fundamental (dB). */
+double worstAliasDb (Vco::Wave wave, float f, float sr)
+{
+    Vco v;
+    v.prepare (sr);
+    v.setWave (wave);
+    const int n = 1 << 15;
+    std::vector<float> x;
+    for (int i = 0; i < n + 64; ++i)
+    {
+        const float y = v.process (f);
+        if (i >= 64)
+            x.push_back (y);
+    }
+    // Hann-windowed DFT at bins we care about (slow but fine for a test).
+    auto mag = [&] (double hz)
+    {
+        double re = 0.0, im = 0.0;
+        for (int i = 0; i < n; ++i)
+        {
+            const double w = 0.5 - 0.5 * std::cos (2.0 * 3.141592653589793 * i / (n - 1));
+            const double ph = 2.0 * 3.141592653589793 * hz * i / sr;
+            re += w * x[(size_t) i] * std::cos (ph);
+            im -= w * x[(size_t) i] * std::sin (ph);
+        }
+        return std::sqrt (re * re + im * im);
+    };
+    const double fund = mag (f);
+    double worst = 0.0;
+    // Aliases of harmonics k*f folded around fs: |k*f - m*fs| below 20 kHz.
+    for (int k = 1; k < 200; ++k)
+    {
+        double a = std::fmod ((double) k * f, (double) sr);
+        if (a > sr / 2)
+            a = sr - a;
+        const double h = a / f;
+        if (k * f < sr / 2 || a > 20000.0 || std::abs (h - std::round (h)) < 0.05)
+            continue;
+        worst = std::max (worst, mag (a));
+    }
+    return 20.0 * std::log10 (worst / fund + 1e-12);
+}
+} // namespace
+
+TEST_CASE ("Saw and pulse aliases stay far below the fundamental at high notes", "[vco]")
+{
+    // C7 at the voice's internal rate (2x oversampling of 48 kHz).
+    REQUIRE (worstAliasDb (Vco::Wave::Saw, 2093.0f, 96000.0f) < -90.0);
+    REQUIRE (worstAliasDb (Vco::Wave::Square, 2093.0f, 96000.0f) < -70.0);
+    REQUIRE (worstAliasDb (Vco::Wave::Triangle, 2093.0f, 96000.0f) < -90.0);
+}

@@ -84,3 +84,19 @@ TEST_CASE ("Para 10: CROSS MOD 5 with VCO-2's 10 V square high moves VCO-1 3 oct
     // A 10 V DC step at the cross-mod input, as the LOW FREQ square's high half delivers.
     REQUIRE (0.5f * Voice::kCrossModOctPerVolt * 10.0f == Catch::Approx (3.0f));
 }
+
+TEST_CASE ("Para 11: full PW leaves a 30 us space at C2", "[calibration]")
+{
+    const float sr = 96000.0f * 8.0f; // fine time resolution for a 30 us gap
+    Vco v;
+    v.prepare (sr);
+    v.setWave (Vco::Wave::Pulse);
+    v.setPulseWidth (1.0f - Vco::kMinSpace);
+    const float f = 130.81f;
+    int low = 0;
+    const int n = (int) (sr / f) * 20;
+    for (int i = 0; i < n; ++i)
+        low += v.process (f) < 0.0f ? 1 : 0;
+    const double spaceSec = (double) low / 20.0 / sr;
+    REQUIRE (spaceSec == Catch::Approx (30.0e-6).margin (3.0e-6));
+}

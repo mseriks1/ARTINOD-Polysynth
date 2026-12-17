@@ -36,3 +36,16 @@ Grunnfrekvens: f = Iut / (C6A · 10 V) = 3,19 kHz · 2^KCV (før tune-offset).
 - Fabrikklydene finnes som tapedump (polynominal.com, Roland-jupiter8-factory.zip). Gir eksakte verdier.
 - Ingen offentlig dump av CPU-ROM-en (Z80) funnet.
 - `lucedoriente/Jupiter-8` (KiCad) er en nykonstruksjon med ikke-kommersiell lisens: brukes ikke.
+
+## Implementation in 0.8.0 (dsp/include/artinod/Vco.h)
+
+- **Band-limiting.** A linear-phase BLEP/BLAMP is used: a 16-sample windowed sinc with a Blackman-Harris window, cut off at 0.9 × Nyquist, in a 1024-point-per-sample table. It runs at the voice rate (2 × host rate). This replaces the 2-sample polyBLEP and the naive triangle.
+  - Each edge and corner is placed at its exact sub-sample time.
+  - Event detection uses the same float sum as the phase update, so no edge is missed or counted twice.
+  - Latency is 8 samples at 96 kHz (83 µs).
+  - Measured at C7 (2093 Hz at 96 kHz), the worst alias below 20 kHz is: saw under −110 dB, square −75 dB, triangle −109 dB, sine −89 dB. The old version was −57 dB.
+- **Triangle polarity.** The converter folds the ramp so its peak falls at the ramp reset.
+- **Reset notch.** While TR2A discharges C8A, the ramp sweeps its whole range in about 1 µs (kResetSec), and the triangle follows it down and back up. This is added as a band-limited impulse whose area equals the V notch (½ × depth × 1 µs). The ModWiggler thread and the Doepfer A110 note both show it at the top of the triangle. The sine on VCO-2 inherits it.
+  - Open point: the converter op-amps are slew-limited, so the real notch is shallower and wider. Its area, and so its sound, is roughly the same. To be refined against the scope pictures once there is a usable recording.
+- **Pulse.** Width is the fraction of the period the output is high. Full PW narrows the low part ("space") to 30 µs at C2, which is 0.39 % of the period (para 11). The old version stopped at 5 %.
+- **Modulation depths** (Voice.h): VCO LFO ±1 oct (para 22), VCO ENV 3 oct (para 8), X-MOD 0.6 oct/V of VCO-2's output voltage (para 10).

@@ -200,7 +200,8 @@ public:
             pwm *= std::abs (e1);
         // IC21: 33k || 0.01 uF, a 480 Hz low-pass on the PWM voltage (section 5).
         pwm = pwmLp.processLP (pwm, gPwm);
-        const float pw = 0.5f + tol.pulseWidthOffset - 0.45f * std::clamp (pwm, 0.0f, 1.0f);
+        // Full PW narrows the low part ("space") to 30 us at C2 (service adjustment 11).
+        const float pw = 0.5f + tol.pulseWidthOffset + (0.5f - Vco::kMinSpace) * std::clamp (pwm, 0.0f, 1.0f);
         vco1.setPulseWidth (pw);
         vco2.setPulseWidth (pw);
 

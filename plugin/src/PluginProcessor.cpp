@@ -248,6 +248,13 @@ void PolysynthProcessor::setStateInformation (const void* data, int sizeInBytes)
         if (xml->hasTagName (apvts.state.getType()))
         {
             apvts.replaceState (juce::ValueTree::fromXml (*xml));
+            // replaceState skips a parameter whose stored value equals its current one after
+            // rounding, so a switch the host left between steps (0.38) would keep that raw value.
+            // Push every parameter to its stored value so the restore is exact.
+            for (auto* p : getParameters())
+                if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
+                    if (auto* v = apvts.getRawParameterValue (rp->getParameterID()))
+                        rp->setValueNotifyingHost (rp->convertTo0to1 (v->load()));
             panelLayer.referTo (apvts.state.getPropertyAsValue ("panelLayer", nullptr, true));
         }
 }
