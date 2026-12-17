@@ -1,0 +1,79 @@
+* Device models for the module-board VCO (service manual p.12, "VOICE A").
+* Values are generic datasheet-typical figures; each is listed in docs/circuits/vco-core.md
+* with its source and how sensitive the result is to it.
+
+* --- Op-amp macro: input transconductance into a compensation cap (sets GBW and slew),
+*     DC gain via a shunt resistor, output clamped to the rails and a series output resistance.
+.subckt opamp inp inn out vpos=13.5 vneg=-13.5 gbw=3e6 slew=13e6 a0=2e5 rout=75
+.param cc=30p
+.param imax={slew*cc}
+.param gm={2*3.14159265*gbw*cc}
+G1 0 n1 value={ max(-imax, min(imax, gm*(V(inp)-V(inn)))) }
+C1 n1 0 {cc}
+R1 n1 0 {a0/gm}
+* internal node clamped just past the rails, so saturation recovers like a real amplifier
+VCP ncp 0 {vpos+0.05}
+VCN ncn 0 {vneg-0.05}
+DCP n1 ncp DCLAMP
+DCN ncn n1 DCLAMP
+.model DCLAMP D(IS=1e-14 N=0.05)
+B2 n2 0 V={ max(vneg, min(vpos, V(n1))) }
+R2 n2 out {rout}
+.ends
+
+* CA3046 array transistor (Q3/Q4 share one die: same IS, same temperature)
+.model Q3046 NPN(IS=10f BF=110 VAF=100 RB=300 RE=2 RC=200 CJE=0.6p CJC=0.58p TF=0.35n)
+* 2SA1015-GR
+.model Q2SA1015 PNP(IS=10f BF=200 VAF=50 RB=60 RE=0.5 RC=1 CJE=8p CJC=6p TF=0.5n)
+* 2SK30A-GR: IDSS 2.6-6.5 mA (GR), VP about -1.2 V -> BETA = IDSS/VP^2
+.model J2SK30 NJF(VTO=-1.2 BETA=2.8m LAMBDA=0.01 RD=10 RS=10 CGS=8p CGD=3p IS=1f)
+* 1S2473 small-signal silicon diode (1N4148 class)
+.model D1S2473 D(IS=2.5n N=1.75 RS=0.6 CJO=4p TT=4n BV=100)
+
+* ---- Texas Instruments TL080 macromodel (Parts 4.01, 1989), as distributed with TI model libraries.
+* Source copy: github.com/kicad-spice-library/KiCad-Spice-Library Models/Manufacturer/Texas Instruments/tl080.mod
+* TL080 operational amplifier "macromodel" subcircuit
+* created using Parts release 4.01 on 09/15/89 at 12:46
+* (REV N/A)
+* connections:   non-inverting input
+*                | inverting input
+*                | | positive power supply
+*                | | | negative power supply
+*                | | | | output
+*                | | | | |  compensation
+*                | | | | | / \
+.subckt TL080    1 2 3 4 5 6 7
+*
+  c1   11 12 5.197E-12
+  dc    5 53 dx
+  de   54  5 dx
+  dlp  90 91 dx
+  dln  92 90 dx
+  dp    4  3 dx
+  egnd 99  0 poly(2) (3,0) (4,0) 0 .5 .5
+  fb    7 99 poly(5) vb vc ve vlp vln 0 3.803E6 -4E6 4E6 4E6 -4E6
+  ga	6  0 11 12 377.6E-6
+  gcm   0  6 10 99 9.882E-9
+  iss   3 10 dc 234.0E-6
+  hlim 90  0 vlim 1K
+  j1   11  2 10 jx
+  j2   12  1 10 jx
+  r2    6  9 100.0E3
+  rd1   4 11 2.852E3
+  rd2   4 12 2.852E3
+  ro1   8  5 150
+  ro2   7 99 150
+  rp    3  4 21.43E3
+  rss  10 99 854.7E3
+  vb    9  0 dc 0
+  vc	3 53 dc 2.200
+  ve   54  4 dc 2.200
+  vlim  7  8 dc 0
+  vlp  91  0 dc 25
+  vln   0 92 dc 25
+.model dx D(Is=800.0E-18)
+.model jx PJF(Is=15.00E-12 Beta=332E-6 Vto=-1)
+.ends
+
+* 2SK30A-GR from the same library (CQ 1988/7): IDSS 2.6-6.5 mA
+.model J2SK30gr NJF(vto=-2.8v beta=0.75m lambda=0 cgd=2.6p cgs=8.2p)

@@ -1,0 +1,71 @@
+* JP-8 module board, VCO-1 of voice A (service manual p.12). Component names follow the schematic.
+* Parameters: kcv = key CV in volts (summer input R46A), width = VR2A setting (ohm),
+*             lin = VR3A setting (ohm), tstop = simulated time.
+.include models.lib
+.param cstray=1.5p kcv=0 width=1000 lin=2500 tstop=8m vthr=13
+
+VP vp 0 15
+VN vn 0 -15
+VR vr 0 {vthr}
+VK kcv 0 {kcv}
+
+* --- CV summer IC1A (4558) ---
+R46A kcv nsum 100k
+R3   nsum 0 100k
+R98A nsum 0 100k
+R4A  nsum 0 220k
+R6A  nsum nfw 19k
+RVR2 nfw nout1 {width}
+C1A  nsum nout1 10n
+R5A  nlin nsum 820k
+X1A 0 nsum nout1 opamp gbw=3e6 slew=1e6 a0=1e5 vpos=13.5 vneg=-13.5
+
+* --- scaling divider into the expo pair ---
+R7A  nout1 nb4 10k
+R13  nb4 nt 390
+R15  nt 0 1k
+R14  nb4 0 3.3k
+
+* --- exponential converter IC2 (3046): Q4 reference (base = CV), Q3 output (base = ground) ---
+Q4 nc4 nb4 ne Q3046
+Q3 nint 0 ne Q3046
+R9A vp nc4 470k
+X1B nr8 nc4 n1b opamp gbw=3e6 slew=1e6 a0=1e5 vpos=13.5 vneg=-13.5
+R8A nr8 0 470k
+C4A n1b nc4 1n
+R11A n1b nbt 4.7k
+R12 ne nte 4.7k
+QT1 nlin nbt nte Q2SA1015
+R10A nlin nrl 2.2k
+RVR3 nrl vn {lin}
+
+* --- integrator IC3A (TL080) with JFET reset ---
+* IC3A TL080 with C7A 10 pF on its compensation pins (TI macromodel)
+X3A 0 nint vp vn nsaw c3a6 c3a7 TL080
+C7A c3a6 c3a7 10p
+R17A nint ns 270
+C6A ns nsaw 1n
+J2A nsaw ngate ns J2SK30gr
+R16A ngate nsaw 4.7k
+D1A ngate ncmp D1S2473
+D20A 0 nsaw D1S2473
+
+* --- reset comparator IC4A (TL080) ---
+R18A nsaw np3 1.8k
+C8A ncmp np3 15p
+R19A vr nth 3k
+R20A nth 0 10k
+C11A nth 0 10n
+* IC4A TL080 with its compensation pins open (no capacitor on the schematic)
+X4A np3 nth vp vn ncmp c4a6 c4a7 TL080
+* pins open: only stray capacitance between the compensation pins (assumed 1.5 pF)
+CS4A c4a6 c4a7 {cstray}
+
+.options method=gear reltol=1e-4 abstol=1e-12 vntol=1e-7 itl4=200
+.tran 20n {tstop} 0 20n uic
+.control
+run
+set wr_singlescale
+wrdata OUTFILE v(nsaw) v(ncmp)
+.endc
+.end
