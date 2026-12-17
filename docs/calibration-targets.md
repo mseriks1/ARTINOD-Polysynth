@@ -43,3 +43,12 @@ Oppvarming: minst 30 minutter før justering. Referansetone A = 442 Hz.
 - **VCO-modulasjonsdybder**: ENV 3 okt, X-MOD 5 = 3 okt med 10 V firkant, LFO ±1 okt.
 - **Nivåer**: VCO 10 Vpp inn i mikseren, VCA 3 Vpp ut. **Tider**: attack 6 s, LFO 30 Hz maks, delay ca. 4 s.
 - Fadere går via 0–5 V ADC og 8-bit (se firmware v3.1/3.2, som vi nå har).
+
+## Notes from closer reading (Dec 2026)
+
+- **Para 13, key follow:** the panel figure shows KEY FOLLOW at **7.5**. So 100 % tracking (C4 = 4 × C2) is at slider 7.5, and slider 10 is about 133 %. The spec sheet says "0–120 %". The VCF stage will decide this from the schematic.
+- **Para 14–16, cutoff:** para 14 is set up with KEY FOLLOW 0 and resonance in self-oscillation. VR19 (width) and VR20 (offset) set 100 Hz at CUTOFF 0 and 20 kHz at CUTOFF 10. Para 16 then readjusts VR20 so that CUTOFF 5 (4 on S/N ··0600 and later) gives 442 Hz.
+  - These three points don't lie on a straight octave line. A straight line would give about 1.4 kHz at 5.
+  - Either the cutoff fader to CV path on the CON board is not linear, or the para 14 endpoints are only rough checks.
+  - This is resolved in the VCF stage by tracing the CON board schematic. The current J8 law (≈15 Hz × 2^(10·x)) is wrong whichever answer turns out to be right.
+- **Para 8, 10, 21, 22** are implemented and tested from version 0.8 (tests/CalibrationTests.cpp): VCO ENV 3 oct, X-MOD 0.6 oct/V, LFO 30 Hz max, VCO LFO ±1 oct.

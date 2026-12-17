@@ -24,8 +24,8 @@ struct VoiceParams
     Vco::Wave vco2Wave = Vco::Wave::Saw; // Sine, Saw, Pulse, Noise
 
     // VCO modulator
-    float vcoLfoMod = 0.0f; // 0..1, full = +/- 2 octaves (service adjustment 22)
-    float vcoEnvMod = 0.0f; // 0..1, ENV-1 to pitch
+    float vcoLfoMod = 0.0f; // 0..1, full = +/- 1 octave (service adjustment 22)
+    float vcoEnvMod = 0.0f; // 0..1, full ENV-1 = +3 octaves (service adjustment 8)
     int vcoModDest = 1; // 0 = VCO-1, 1 = both, 2 = VCO-2
     float pwAmount = 0.0f; // 0..1
     int pwmSource = 1; // 0 = LFO, 1 = manual, 2 = ENV-1
@@ -188,7 +188,7 @@ public:
 
         // VCO modulator: LFO + ENV-1 summed, routed to VCO-1, both or VCO-2.
         // IC19 integrates the OTA current with 47k || 0.01 uF: a 340 Hz low-pass (section 4).
-        const float modOct = modLp.processLP (p.vcoLfoMod * 2.0f * m.lfo + p.vcoEnvMod * 4.0f * e1, gMod);
+        const float modOct = modLp.processLP (p.vcoLfoMod * kVcoLfoOctaves * m.lfo + p.vcoEnvMod * kVcoEnvOctaves * e1, gMod);
         const float mod1 = p.vcoModDest <= 1 ? modOct : 0.0f;
         const float mod2 = p.vcoModDest >= 1 ? modOct : 0.0f;
 
@@ -218,7 +218,7 @@ public:
         // VCO-1 pitch, with VCO-2 as exponential FM source (output of last sample).
         const float footOffset = 12.0f * static_cast<float> (p.vco1Range - 1);
         const float bend1 = m.bendVco1 ? m.pitchBendSemis : 0.0f;
-        const float xmodOct = p.crossMod * kCrossModOctaves * lastVco2;
+        const float xmodOct = p.crossMod * kCrossModOctPerVolt * toVolts (p.vco2Wave, lastVco2);
         // Modulation and cross-mod are summed in IC1A, whose 0.01 uF (C1A) across ~20k makes an
         // 800 Hz low-pass before the exponential converter (section 1).
         const float f1 = midiToHz (pitch1 + footOffset + bend1 + 12.0f * cv1Lp.processLP (mod1 + xmodOct, gCv));
@@ -304,8 +304,13 @@ public:
     static constexpr float kMaxResonance = 4.6f;
     /** Plugin output per volt at OUT A (3 Vpp full-level square = +/- 0.6). */
     static constexpr float kOutputScale = 0.4f;
-    /** Cross-mod depth at full slider in octaves per unit of VCO-2 output. To be calibrated. */
-    static constexpr float kCrossModOctaves = 4.0f;
+    /** Service adjustment 10: CROSS MOD 5 with VCO-2's 10 V square moves VCO-1 three octaves,
+        so full slider is 6 octaves per 10 V of VCO-2 output. */
+    static constexpr float kCrossModOctPerVolt = 0.6f;
+    /** Service adjustment 22: VCO LFO MOD 10 swings the VCO +/- 1 octave. */
+    static constexpr float kVcoLfoOctaves = 1.0f;
+    /** Service adjustment 8: VCO ENV MOD 10 with a full envelope moves the VCO 3 octaves. */
+    static constexpr float kVcoEnvOctaves = 3.0f;
 
 private:
     float sampleRate = 48000.0f;

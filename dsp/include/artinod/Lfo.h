@@ -22,7 +22,7 @@ public:
 
     /** Rate range from the specification sheet (OCR of the scan; to be verified). */
     static constexpr float kMinHz = 0.05f;
-    static constexpr float kMaxHz = 40.0f;
+    static constexpr float kMaxHz = 30.0f; // service adjustment 21: 3 periods in 100 ms
     /** Maximum delay, from service adjustment 21 (about 4 s). */
     static constexpr float kMaxDelaySec = 4.0f;
 

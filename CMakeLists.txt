@@ -99,7 +99,8 @@ if(POLY_BUILD_TESTS)
     tests/ArpTests.cpp
     tests/SynthTests.cpp
     tests/AnalogTests.cpp
-    tests/CircuitTests.cpp)
+    tests/CircuitTests.cpp
+    tests/CalibrationTests.cpp)
   target_compile_definitions(polysynth_tests PRIVATE POLY_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
   target_link_libraries(polysynth_tests PRIVATE polysynth_dsp Catch2::Catch2WithMain)
   if(NOT MSVC)
