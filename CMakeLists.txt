@@ -111,3 +111,13 @@ if(POLY_BUILD_TESTS)
   include("${catch2_SOURCE_DIR}/extras/Catch.cmake")
   catch_discover_tests(polysynth_tests)
 endif()
+
+# ---------------------------------------------------------------------------------------------
+# New circuit-level engine (rebuild from Dec 2026). Header-only, tested against SPICE.
+add_library(j8_engine INTERFACE)
+target_include_directories(j8_engine INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/engine/include")
+target_compile_features(j8_engine INTERFACE cxx_std_20)
+if(TARGET Catch2::Catch2WithMain)
+  add_executable(j8_engine_tests engine/tests/VcoCoreTests.cpp)
+  target_link_libraries(j8_engine_tests PRIVATE j8_engine Catch2::Catch2WithMain)
+endif()
