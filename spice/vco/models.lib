@@ -77,3 +77,7 @@ R2 n2 out {rout}
 
 * 2SK30A-GR from the same library (CQ 1988/7): IDSS 2.6-6.5 mA
 .model J2SK30gr NJF(vto=-2.8v beta=0.75m lambda=0 cgd=2.6p cgs=8.2p)
+
+* NF510 (TR2A on later boards, per the ModWiggler VCO thread) ~ 2N4393. Standard 2N4393 model
+* (National/Intersil library values): Ron ~ 40 ohm, so it empties C6A in ~0.2 us.
+.model J2N4393 NJF(Beta=9.109m Betatce=-.5 Rd=1 Rs=1 Lambda=6m Vto=-1.422 Vtotc=-2.5m Is=205.2f Isr=1.988p N=1 Nr=2 Xti=3 Alpha=20.98u Vk=123.7 Cgd=4.57p M=.4069 Pb=1 Fc=.5 Cgs=4.06p Kf=1.8e-15 Af=1)

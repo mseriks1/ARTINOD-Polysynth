@@ -2,7 +2,7 @@
 * Parameters: kcv = key CV in volts (summer input R46A), width = VR2A setting (ohm),
 *             lin = VR3A setting (ohm), tstop = simulated time.
 .include models.lib
-.param cstray=1.5p kcv=0 width=1000 lin=2500 tstop=8m vthr=13
+.param c8=15p cstray=1.5p kcv=0 width=1000 lin=2500 tstop=8m vthr=13
 
 VP vp 0 15
 VN vn 0 -15
@@ -45,14 +45,14 @@ X3A 0 nint vp vn nsaw c3a6 c3a7 TL080
 C7A c3a6 c3a7 10p
 R17A nint ns 270
 C6A ns nsaw 1n
-J2A nsaw ngate ns J2SK30gr
+J2A nsaw ngate ns JFETMODEL
 R16A ngate nsaw 4.7k
 D1A ngate ncmp D1S2473
 D20A 0 nsaw D1S2473
 
 * --- reset comparator IC4A (TL080) ---
 R18A nsaw np3 1.8k
-C8A ncmp np3 15p
+C8A ncmp np3 {c8}
 R19A vr nth 3k
 R20A nth 0 10k
 C11A nth 0 10n

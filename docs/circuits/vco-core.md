@@ -49,3 +49,21 @@ Grunnfrekvens: f = Iut / (C6A · 10 V) = 3,19 kHz · 2^KCV (før tune-offset).
   - Open point: the converter op-amps are slew-limited, so the real notch is shallower and wider. Its area, and so its sound, is roughly the same. To be refined against the scope pictures once there is a usable recording.
 - **Pulse.** Width is the fraction of the period the output is high. Full PW narrows the low part ("space") to 30 µs at C2, which is 0.39 % of the period (para 11). The old version stopped at 5 %.
 - **Modulation depths** (Voice.h): VCO LFO ±1 oct (para 22), VCO ENV 3 oct (para 8), X-MOD 0.6 oct/V of VCO-2's output voltage (para 10).
+
+## SPICE reference corrected (Dec 2026, rebuild stage 0)
+
+The partial reset was caused by the JFET model, not by the schematic. TR2A is an NF510 (≈ 2N4393, R_on ≈ 40 Ω) on the boards the ModWiggler thread measured, not a 2SK30A-GR (R_on ≈ 240 Ω).
+
+With the 2N4393 model and the documented C8A = 15 pF, the netlist resets to 0.6 V in a 0.28 µs pulse. The clone builders who needed C8A = 100–680 pF were using slower op-amps or JFETs. One of them reports that a real comparator works with the documented 15 pF. Run with `run.sh <tag> jfet=J2N4393 kcv=<V>`; `meas.py` summarises the result.
+
+Reference sweep (VR2A = 1k, VR3A = 2.5k, untrimmed):
+
+| KCV (V) | Period (µs) | Saw range (V) |
+| --- | --- | --- |
+| 0 | 991.8 | 0.59..10.43 |
+| 1 | 497.3 | 0.59..10.43 |
+| 2 | 248.9 | 0.60..10.43 |
+| 3 | 124.3 | 0.62..10.45 |
+| 4 | 61.9 | 0.65..10.47 |
+
+This is the reference that the C++ VCO core must match.
